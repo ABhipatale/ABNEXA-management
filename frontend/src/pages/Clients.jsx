@@ -12,8 +12,9 @@ export default function Clients() {
   const [search, setSearch] = useState('')
   const [active, setActive] = useState('')
   const [category, setCategory] = useState('')
+  const [dues, setDues] = useState('')
   const q = useDebounced(search)
-  const { data, loading, error, reload } = useFetch('/clients', { search: q, active, category })
+  const { data, loading, error, reload } = useFetch('/clients', { search: q, active, category, dues })
   const [modal, setModal] = useState(null) // {client?}
   const [deleting, setDeleting] = useState(null)
   const toast = useToast()
@@ -34,6 +35,11 @@ export default function Clients() {
             <option value="1">Active</option>
             <option value="0">Inactive</option>
           </FilterSelect>
+          <FilterSelect value={dues} onChange={(e) => setDues(e.target.value)}>
+            <option value="">Any payment status</option>
+            <option value="pending">With dues</option>
+            <option value="overdue">With overdue</option>
+          </FilterSelect>
           <FilterSelect value={category} onChange={(e) => setCategory(e.target.value)}>
             <option value="">All categories</option>
             {['Retail', 'Hospitality', 'Healthcare', 'Distribution', 'Dairy', 'Education', 'Services', 'Other'].map((c) => <option key={c}>{c}</option>)}
@@ -44,10 +50,10 @@ export default function Clients() {
         ) : (
           <Table>
             <thead className="border-y border-slate-100 bg-slate-50/60">
-              <tr><Th>Client</Th><Th>Contact</Th><Th>Category</Th><Th className="text-right">Services</Th><Th>First payment</Th><Th className="text-right">Revenue</Th><Th className="text-right">Pending</Th><Th>Status</Th><Th /></tr>
+              <tr><Th>Client</Th><Th>Contact</Th><Th>Category</Th><Th className="text-right">Services</Th><Th>First payment</Th><Th className="text-right">Revenue</Th><Th className="text-right">Remaining</Th><Th className="text-right">Overdue</Th><Th>Status</Th><Th /></tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {data.map((c) => (
+              {(dues ? [...data].sort((a, b) => Number(b.overdue_amount || 0) - Number(a.overdue_amount || 0) || Number(b.pending_amount || 0) - Number(a.pending_amount || 0)) : data).map((c) => (
                 <tr key={c.id} className="cursor-pointer hover:bg-slate-50/60" onClick={() => nav(`/clients/${c.id}`)}>
                   <Td>
                     <div className="font-medium text-slate-900">{c.business_name || c.name}</div>
@@ -62,6 +68,7 @@ export default function Clients() {
                   <Td className="whitespace-nowrap text-slate-600">{c.first_payment_date ? fmtDate(c.first_payment_date) : '—'}</Td>
                   <Td className="text-right font-medium tabular-nums">{money(c.revenue)}</Td>
                   <Td className={`text-right tabular-nums ${Number(c.pending_amount) > 0 ? 'text-amber-700' : 'text-slate-400'}`}>{money(c.pending_amount)}</Td>
+                  <Td className={`text-right tabular-nums ${Number(c.overdue_amount) > 0 ? 'font-medium text-red-600' : 'text-slate-400'}`}>{money(c.overdue_amount)}</Td>
                   <Td><Badge tone={c.is_active ? 'green' : 'slate'}>{c.is_active ? 'Active' : 'Inactive'}</Badge></Td>
                   <Td className="text-right" onClick={(e) => e.stopPropagation()}>
                     <IconButton icon={Pencil} title="Edit" onClick={() => setModal({ client: c })} />

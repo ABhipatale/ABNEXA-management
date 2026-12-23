@@ -22,7 +22,10 @@ function ServiceModal({ service, open, onClose, onSaved }) {
     <Modal open={open} onClose={onClose} title={service ? 'Edit service' : 'Add service'} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save} loading={busy}>Save</Button></>}>
       <div className="grid gap-3 sm:grid-cols-2">
         <Input className="sm:col-span-2" label="Service name *" {...form.bind('name')} />
-        <Input label="Category" placeholder="Web, Software, Support…" {...form.bind('category')} />
+        <Input label="Service type" placeholder="Pick or type: Website, Hosting…" list="service-types" hint="Dues and reports are grouped by this." {...form.bind('category')} />
+        <datalist id="service-types">
+          {['Website', 'Mobile App', 'Software', 'Hosting & Domain', 'AMC / Support', 'SEO & Marketing', 'Design', 'Other'].map((t) => <option key={t} value={t} />)}
+        </datalist>
         <Input label="Default amount (₹) *" type="number" min="0" {...form.bind('default_amount')} />
         <Select label="Default billing" {...form.bind('default_frequency')}>{FREQUENCIES.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}</Select>
         <div className="flex items-end"><Toggle label="Offered" checked={form.values.is_active} onChange={(v) => form.set('is_active', v)} /></div>

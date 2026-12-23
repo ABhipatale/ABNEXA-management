@@ -5,6 +5,7 @@ import { Spinner } from './components/ui'
 import Login from './pages/Login'
 import Dashboard from './pages/Dashboard'
 import Clients from './pages/Clients'
+import Dues from './pages/Dues'
 import ClientProfile from './pages/ClientProfile'
 import Services from './pages/Services'
 import Subscriptions from './pages/Subscriptions'
@@ -26,6 +27,7 @@ export default function App() {
         <Route index element={<Dashboard />} />
         <Route path="clients" element={<Clients />} />
         <Route path="clients/:id" element={<ClientProfile />} />
+        <Route path="dues" element={<Dues />} />
         <Route path="services" element={<Services />} />
         <Route path="subscriptions" element={<Subscriptions />} />
         <Route path="payments" element={<Payments />} />

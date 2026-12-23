@@ -24,7 +24,7 @@ export default function Dashboard() {
 
   if (loading && !data) return <Spinner />
   if (error) return <ErrorBox error={error} onRetry={reload} />
-  const { stats: s, charts, upcoming_renewals, overdue, expiring_services, recent_activities } = data
+  const { stats: s, charts, upcoming_renewals, top_dues = [], expiring_services, recent_activities } = data
   const hour = new Date().getHours()
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
   const methodData = [{ name: 'Online', value: s.online_revenue }, { name: 'Offline', value: s.offline_revenue }]
@@ -50,8 +50,8 @@ export default function Dashboard() {
         <StatCard title="Monthly recurring (MRR)" value={money(s.mrr)} sub={`ARR ${moneyCompact(s.arr)}`} icon={TrendingUp} />
         <StatCard title="Revenue this year" value={money(s.revenue_this_year)} sub={`This month ${money(s.revenue_this_month)}`} icon={CircleDollarSign} />
         <StatCard title="Total collected" value={money(s.total_collected)} icon={CheckCircle2} />
-        <StatCard title="Pending payments" value={money(s.pending_total)} sub={`${s.pending_count} payments`} icon={Hourglass} accent="amber" onClick={() => nav('/payments?status=pending')} />
-        <StatCard title="Overdue payments" value={money(s.overdue_total)} sub={`${s.overdue_count} payments`} icon={AlertTriangle} accent="red" onClick={() => nav('/payments?status=overdue')} />
+        <StatCard title="Total remaining" value={money(s.pending_total)} sub={`${s.pending_count} open payments`} icon={Hourglass} accent="amber" onClick={() => nav('/dues')} />
+        <StatCard title="Overdue payments" value={money(s.overdue_total)} sub={`${s.overdue_count} payments`} icon={AlertTriangle} accent="red" onClick={() => nav('/dues')} />
         <StatCard title="Today's collections" value={money(s.todays_collection)} icon={Banknote} />
         <StatCard title="Upcoming renewals" value={s.upcoming_renewals_count} sub={`${money(s.upcoming_renewals_amount)} in 30 days`} icon={CalendarClock} accent="amber" onClick={() => nav('/renewals')} />
         <StatCard title="Expiring services" value={s.expiring_count} sub="ending in 30 days" icon={Clock} accent="red" onClick={() => nav('/renewals')} />
@@ -125,16 +125,21 @@ export default function Dashboard() {
 
       <div className="mt-5 grid gap-4 lg:grid-cols-3">
         <Card>
-          <CardHeader title="Overdue" action={<Link to="/payments?status=overdue" className="text-xs font-medium text-brand-600">View all</Link>} />
-          {overdue.length === 0 ? <Empty title="No overdue payments" icon={CheckCircle2} /> : (
+          <CardHeader title="Who owes you" subtitle="Clients with the most dues" action={<Link to="/dues" className="text-xs font-medium text-brand-600">All dues</Link>} />
+          {top_dues.length === 0 ? <Empty title="No dues: everyone has paid" icon={CheckCircle2} /> : (
             <ul className="divide-y divide-slate-100 p-2">
-              {overdue.map((p) => (
-                <li key={p.id} className="flex items-center justify-between gap-3 px-3 py-2.5">
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-medium">{clientName(p.client)}</div>
-                    <div className="truncate text-xs text-slate-500">{p.subscription?.title} · <span className="text-red-600">{relativeDue(p.due_date)}</span></div>
-                  </div>
-                  <div className="text-sm font-semibold tabular-nums">{money(p.amount)}</div>
+              {top_dues.map((d) => (
+                <li key={d.client_id}>
+                  <Link to={`/clients/${d.client_id}`} className="flex items-center justify-between gap-3 rounded-lg px-3 py-2.5 hover:bg-slate-50">
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-medium">{d.client}</div>
+                      <div className="truncate text-xs text-slate-500">
+                        {d.items} open payment{d.items > 1 ? 's' : ''}
+                        {d.overdue > 0 ? <span className="text-red-600"> · {money(d.overdue)} overdue</span> : ` · next due ${fmtDate(d.oldest_due)}`}
+                      </div>
+                    </div>
+                    <div className="text-sm font-semibold tabular-nums">{money(d.remaining)}</div>
+                  </Link>
                 </li>
               ))}
             </ul>

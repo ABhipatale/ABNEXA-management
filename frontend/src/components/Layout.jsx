@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   BarChart3, Bell, Briefcase, CalendarClock, CreditCard, LayoutDashboard, LogOut, Menu, Package,
-  Plus, Repeat, Settings as SettingsIcon, Users, Wrench, X,
+  Plus, Repeat, Settings as SettingsIcon, Users, Wallet, Wrench, X,
 } from 'lucide-react'
 import { useAuth } from '../auth'
 import { api } from '../lib/api'
@@ -11,6 +11,7 @@ import { cx } from './ui'
 const NAV = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/clients', label: 'Clients', icon: Users },
+  { to: '/dues', label: 'Dues', icon: Wallet },
   { to: '/services', label: 'Products & Services', icon: Package },
   { to: '/subscriptions', label: 'Subscriptions', icon: Repeat },
   { to: '/payments', label: 'Payments', icon: CreditCard },
@@ -20,7 +21,7 @@ const NAV = [
   { to: '/reports', label: 'Reports', icon: BarChart3 },
   { to: '/settings', label: 'Settings', icon: SettingsIcon },
 ]
-const BOTTOM = ['/', '/clients', '/payments', '/work-history']
+const BOTTOM = ['/', '/clients', '/dues', '/payments']
 
 function Brand() {
   return (

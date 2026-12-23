@@ -137,9 +137,27 @@ class StatsService
             'charts' => ['monthly' => $monthly, 'yearly' => $yearly, 'collection' => $collection],
             'upcoming_renewals' => $upcoming->take(8)->values(),
             'overdue' => Payment::overdue()->with('client:id,name,business_name', 'subscription:id,title')->orderBy('due_date')->limit(8)->get(),
+            'top_dues' => $this->topDues(),
             'expiring_services' => $expiring->take(8)->values(),
             'recent_activities' => $this->recentActivity(),
         ];
+    }
+
+    /** Clients who owe the most: remaining and overdue amounts, most overdue first. */
+    private function topDues(int $limit = 6): Collection
+    {
+        return Payment::pending()->with('client:id,name,business_name')->get()
+            ->groupBy('client_id')
+            ->map(fn ($g) => [
+                'client_id' => $g->first()->client_id,
+                'client' => $g->first()->client->display_name,
+                'remaining' => (float) $g->sum('amount'),
+                'overdue' => (float) $g->filter(fn ($p) => $p->due_date->lt(today()))->sum('amount'),
+                'items' => $g->count(),
+                'oldest_due' => $g->min(fn ($p) => $p->due_date->toDateString()),
+            ])
+            ->sortBy([['overdue', 'desc'], ['remaining', 'desc']])
+            ->take($limit)->values();
     }
 
     private function recentActivity(): Collection

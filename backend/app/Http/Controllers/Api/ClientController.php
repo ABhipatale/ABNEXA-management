@@ -15,7 +15,8 @@ class ClientController extends Controller
             ->withCount(['subscriptions as active_services_count' => fn ($s) => $s->where('status', 'active')])
             ->withSum(['payments as revenue' => fn ($p) => $p->where('status', 'paid')], 'amount')
             ->withMin(['payments as first_payment_date' => fn ($p) => $p->where('status', 'paid')], 'paid_at')
-            ->withSum(['payments as pending_amount' => fn ($p) => $p->where('status', 'pending')], 'amount');
+            ->withSum(['payments as pending_amount' => fn ($p) => $p->where('status', 'pending')], 'amount')
+            ->withSum(['payments as overdue_amount' => fn ($p) => $p->where('status', 'pending')->whereDate('due_date', '<', today())], 'amount');
 
         if ($s = $request->query('search')) {
             $q->where(fn ($w) => $w->where('name', 'like', "%$s%")->orWhere('business_name', 'like', "%$s%")
@@ -27,6 +28,11 @@ class ClientController extends Controller
         if ($c = $request->query('category')) {
             $q->where('category', $c);
         }
+        match ($request->query('dues')) {
+            'pending' => $q->whereHas('payments', fn ($p) => $p->where('status', 'pending')),
+            'overdue' => $q->whereHas('payments', fn ($p) => $p->where('status', 'pending')->whereDate('due_date', '<', today())),
+            default => null,
+        };
 
         return $q->orderBy('name')->get();
     }
