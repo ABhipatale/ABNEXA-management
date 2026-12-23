@@ -52,7 +52,7 @@ class PaymentController extends Controller
 
     public function show(Payment $payment)
     {
-        return $payment->load('client', 'subscription.service', 'reminders');
+        return $payment->load('client', 'subscription.service', 'reminders', 'balanceOf');
     }
 
     /** Adjust a pending payment (amount / due date / notes). */
@@ -84,7 +84,14 @@ class PaymentController extends Controller
             'amount' => 'nullable|numeric|min:0.01|max:99999999',
             'reference' => 'nullable|string|max:120',
             'notes' => 'nullable|string|max:2000',
+            'partial' => 'nullable|boolean',
         ]);
+        if (! empty($data['partial'])) {
+            $request->validate(
+                ['amount' => 'required|numeric|lt:'.(float) $payment->amount],
+                ['amount.lt' => 'For a partial payment, enter less than the amount due (₹'.number_format((float) $payment->amount, 2).').']
+            );
+        }
 
         return $this->billing->markPaid($payment, array_filter($data, fn ($v) => $v !== null));
     }
@@ -93,8 +100,18 @@ class PaymentController extends Controller
     {
         abort_unless($payment->status === 'paid', 422, 'A receipt exists only for confirmed payments.');
 
+        // Part-payments: show what has been paid so far for this due date and what is still owed.
+        $cycle = Payment::where('subscription_id', $payment->subscription_id)
+            ->whereDate('due_date', $payment->due_date)->where('status', '!=', 'cancelled')->get();
+        $installments = $cycle->where('status', 'paid')->count();
+
         return [
             'payment' => $payment->load('client', 'subscription.service'),
+            'cycle' => $installments > 1 || $payment->is_partial ? [
+                'paid_total' => (float) $cycle->where('status', 'paid')->sum('amount'),
+                'balance_due' => (float) $cycle->where('status', 'pending')->sum('amount'),
+                'installments' => $installments,
+            ] : null,
             'issuer' => ['name' => config('app.business_name'), 'owner' => $payment->subscription ? \App\Models\User::orderBy('id')->value('name') : null],
         ];
     }
@@ -111,6 +128,11 @@ class PaymentController extends Controller
     public function destroy(Payment $payment)
     {
         abort_unless($payment->status !== 'paid', 422, 'Confirmed payments cannot be deleted.');
+        if ($payment->balance_of_id && $payment->status === 'pending') {
+            $this->billing->waiveBalance($payment); // the rest is written off; the next cycle starts
+
+            return response()->noContent();
+        }
         $payment->delete();
 
         return response()->noContent();

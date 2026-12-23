@@ -49,8 +49,9 @@ class BillingService
     /** Create the payment (and its reminder schedule) for a due date, once. */
     public function createPayment(Subscription $s, Carbon $due): Payment
     {
+        // Match only the cycle's main row: part-payments and balances share its due date.
         $payment = Payment::firstOrCreate(
-            ['subscription_id' => $s->id, 'due_date' => $due->toDateString()],
+            ['subscription_id' => $s->id, 'due_date' => $due->toDateString(), 'balance_of_id' => null, 'is_partial' => false],
             [
                 'client_id' => $s->client_id,
                 'amount' => $s->amount,
@@ -96,7 +97,8 @@ class BillingService
     public function syncPendingPayment(Subscription $s): void
     {
         $pending = $s->payments()->where('status', 'pending')->orderBy('due_date')->first();
-        if (! $pending || ! $s->next_due_date) {
+        // A balance row carries what is still owed after a part-payment: never reset it to the plan amount.
+        if (! $pending || ! $s->next_due_date || $pending->balance_of_id) {
             return;
         }
 
@@ -115,7 +117,13 @@ class BillingService
     /**
      * Confirm a payment. Never called automatically: only from an explicit user action.
      *
-     * @param  array{paid_at?:string,payment_method:string,payment_mode:string,reference?:?string,amount?:mixed,notes?:?string}  $data
+     * Partial payment: when `partial` is set and the amount received is less than the amount due,
+     * the received money is confirmed as its own paid row (with its receipt) and the remainder is
+     * kept as a new pending "balance" row for the same due date, which keeps its reminders. The
+     * next billing cycle starts only once the balance is fully paid (or waived).
+     * Without `partial`, a smaller amount settles the payment in full (the rest is waived).
+     *
+     * @param  array{paid_at?:string,payment_method:string,payment_mode:string,reference?:?string,amount?:mixed,notes?:?string,partial?:bool}  $data
      */
     public function markPaid(Payment $payment, array $data): Payment
     {
@@ -123,44 +131,54 @@ class BillingService
         abort_if($payment->status === 'cancelled', 422, 'A cancelled payment cannot be paid.');
 
         return DB::transaction(function () use ($payment, $data) {
+            $due = round((float) $payment->amount, 2);
+            $received = round((float) ($data['amount'] ?? $due), 2);
+            $balance = round($due - $received, 2);
+            $keepBalance = ! empty($data['partial']) && $balance > 0;
+
             $payment->update([
                 'status' => 'paid',
+                'is_partial' => $keepBalance,
                 'paid_at' => $data['paid_at'] ?? today()->toDateString(),
                 'payment_method' => $data['payment_method'],
                 'payment_mode' => $data['payment_mode'],
                 'reference' => $data['reference'] ?? null,
                 'notes' => $data['notes'] ?? $payment->notes,
-                'amount' => $data['amount'] ?? $payment->amount,
+                'amount' => $received,
                 'receipt_no' => sprintf('ABX-%s-%05d', now()->format('Y'), $payment->id),
             ]);
 
             $this->reminders->completeFor($payment);
-
             $sub = $payment->subscription()->with('client')->first();
-            $next = $sub->isRecurring() ? $this->nextDueDate($sub, $payment->due_date) : null;
 
-            if ($next && (! $sub->end_date || $next->lte($sub->end_date))) {
-                $sub->update(['next_due_date' => $next->toDateString()]);
+            if ($keepBalance) {
+                $rest = Payment::create([
+                    'subscription_id' => $payment->subscription_id,
+                    'client_id' => $payment->client_id,
+                    'amount' => $balance,
+                    'due_date' => $payment->due_date->toDateString(),
+                    'period_label' => $payment->period_label,
+                    'status' => 'pending',
+                    'balance_of_id' => $payment->id,
+                ]);
                 if ($sub->status === 'active') {
-                    $this->createPayment($sub, $next);
+                    $this->reminders->schedule($rest);
                 }
             } else {
-                $sub->update([
-                    'next_due_date' => null,
-                    'status' => $sub->isRecurring() ? $sub->status : 'completed',
-                ]);
+                $this->advanceCycle($payment, $sub);
             }
 
             NotificationLog::create([
                 'type' => 'payment_received',
-                'title' => 'Payment received',
+                'title' => $keepBalance ? 'Part payment received' : 'Payment received',
                 'message' => sprintf(
-                    '₹%s received from %s for %s (%s, %s).',
-                    number_format((float) $payment->amount, 2),
+                    '₹%s received from %s for %s (%s, %s).%s',
+                    number_format($received, 2),
                     $sub->client->display_name,
                     $sub->title,
                     ucfirst($payment->payment_method),
-                    str_replace('_', ' ', $payment->payment_mode)
+                    str_replace('_', ' ', $payment->payment_mode),
+                    $keepBalance ? sprintf(' Balance ₹%s still pending.', number_format($balance, 2)) : ''
                 ),
                 'channel' => 'system',
                 'meta' => ['payment_id' => $payment->id, 'client_id' => $sub->client_id],
@@ -168,5 +186,39 @@ class BillingService
 
             return $payment->fresh(['client', 'subscription']);
         });
+    }
+
+    /**
+     * A pending balance is deleted: the customer will not pay the rest. Close the cycle the way a
+     * full payment would, so the subscription moves on to its next due date.
+     */
+    public function waiveBalance(Payment $balance): void
+    {
+        DB::transaction(function () use ($balance) {
+            $this->reminders->completeFor($balance);
+            $balance->delete();
+            $sub = $balance->subscription()->first();
+            if ($sub && ! $sub->payments()->where('status', 'pending')->exists()) {
+                $this->advanceCycle($balance, $sub);
+            }
+        });
+    }
+
+    /** The cycle for $payment's due date is settled: set the next due date and create its payment. */
+    private function advanceCycle(Payment $payment, Subscription $sub): void
+    {
+        $next = $sub->isRecurring() ? $this->nextDueDate($sub, $payment->due_date) : null;
+
+        if ($next && (! $sub->end_date || $next->lte($sub->end_date))) {
+            $sub->update(['next_due_date' => $next->toDateString()]);
+            if ($sub->status === 'active') {
+                $this->createPayment($sub, $next);
+            }
+        } else {
+            $sub->update([
+                'next_due_date' => null,
+                'status' => $sub->isRecurring() ? $sub->status : 'completed',
+            ]);
+        }
     }
 }
