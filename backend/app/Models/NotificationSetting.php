@@ -15,7 +15,7 @@ class NotificationSetting extends Model
 
     protected $fillable = [
         'user_id', 'owner_mobile', 'notify_time', 'reminders_enabled', 'weekly_enabled', 'monthly_enabled',
-        'channel', 'short_offsets', 'yearly_offsets', 'overdue_repeat_days', 'templates',
+        'short_offsets', 'yearly_offsets', 'overdue_repeat_days', 'templates',
     ];
 
     protected function casts(): array

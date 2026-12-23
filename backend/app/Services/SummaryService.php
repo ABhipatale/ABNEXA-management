@@ -37,11 +37,11 @@ class SummaryService
             return false;
         }
 
-        $result = $this->gateway->send($settings->channel, (string) $settings->owner_mobile, $summary['message']);
+        $result = $this->gateway->send((string) $settings->owner_mobile, $summary['message']);
 
         NotificationLog::create([
             'type' => $type, 'title' => $summary['title'], 'message' => $summary['message'],
-            'channel' => $settings->channel, 'recipient' => $settings->owner_mobile,
+            'channel' => 'sms', 'recipient' => $settings->owner_mobile,
             'status' => $result['status'], 'period_key' => $key, 'sent_at' => now(),
         ]);
 

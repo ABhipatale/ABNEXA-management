@@ -6,32 +6,32 @@ use Illuminate\Support\Facades\Http;
 use Throwable;
 
 /**
- * Thin delivery layer. Drivers: "log" (no real sending, for local/demo) and "twilio" (SMS + WhatsApp).
+ * Thin SMS delivery layer for owner reminders. Drivers: "log" (no real sending, for local/demo) and "twilio" (SMS).
+ * Messages to customers go over WhatsApp from the app itself (click-to-send), not through this class.
  * Add another provider (MSG91, Fast2SMS, ...) by adding a method and a match arm.
  */
 class SmsGateway
 {
     /** @return array{status:string,response:string} */
-    public function send(string $channel, string $to, string $message): array
+    public function send(string $to, string $message): array
     {
         $driver = config('services.sms.driver', 'log');
 
         try {
             return match ($driver) {
-                'twilio' => $this->twilio($channel, $to, $message),
-                default => ['status' => 'simulated', 'response' => "Simulated {$channel} (driver=log). Set SMS_DRIVER=twilio to send for real."],
+                'twilio' => $this->twilio($to, $message),
+                default => ['status' => 'simulated', 'response' => "Simulated SMS (driver=log). Set SMS_DRIVER=twilio to send for real."],
             };
         } catch (Throwable $e) {
             return ['status' => 'failed', 'response' => $e->getMessage()];
         }
     }
 
-    private function twilio(string $channel, string $to, string $message): array
+    private function twilio(string $to, string $message): array
     {
         $cfg = config('services.twilio');
         $to = $this->e164($to);
-        $from = $channel === 'whatsapp' ? 'whatsapp:'.$cfg['whatsapp_from'] : $cfg['sms_from'];
-        $to = $channel === 'whatsapp' ? 'whatsapp:'.$to : $to;
+        $from = $cfg['sms_from'];
 
         $res = Http::asForm()
             ->withBasicAuth($cfg['sid'], $cfg['token'])

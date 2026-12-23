@@ -25,7 +25,6 @@ class SettingsController extends Controller
             'reminders_enabled' => 'boolean',
             'weekly_enabled' => 'boolean',
             'monthly_enabled' => 'boolean',
-            'channel' => 'required|in:sms,whatsapp',
             'short_offsets' => 'required|array|min:1',
             'short_offsets.*' => 'integer|min:0|max:60',
             'yearly_offsets' => 'required|array|min:1',
@@ -50,7 +49,7 @@ class SettingsController extends Controller
         $s = NotificationSetting::current();
         abort_unless($s->owner_mobile, 422, 'Save your mobile number first.');
 
-        return $gateway->send($s->channel, $s->owner_mobile, 'Abnexa ServiceHub: test message. Your reminders are set up correctly.');
+        return $gateway->send($s->owner_mobile, 'Abnexa ServiceHub: test message. Your reminders are set up correctly.');
     }
 
     public function sendSummary(Request $request, StatsService $stats, SummaryService $summaries)

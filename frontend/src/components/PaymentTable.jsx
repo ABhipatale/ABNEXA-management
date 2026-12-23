@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { Bell, CheckCircle2, Pencil, Receipt, Trash2 } from 'lucide-react'
+import { Bell, CheckCircle2, MessageCircle, Pencil, Receipt, Trash2 } from 'lucide-react'
 import { api } from '../lib/api'
 import { clientName, fmtDate, freqLabel, label, money, relativeDue } from '../lib/format'
 import { Button, ConfirmModal, IconButton, Input, Modal, StatusBadge, Table, Td, Th, useToast } from './ui'
 import { PayModal, ReceiptModal } from './forms'
+import WhatsAppModal from './WhatsAppModal'
 import { Link } from 'react-router-dom'
 
 /** Payments table with the full action set (confirm paid, remind, receipt, edit, delete). */
@@ -14,6 +15,7 @@ export default function PaymentTable({ payments, onChanged, showClient = true })
   const [editing, setEditing] = useState(null)
   const [deleting, setDeleting] = useState(null)
   const [busyId, setBusyId] = useState(null)
+  const [wa, setWa] = useState(null)
 
   const remind = async (p) => {
     setBusyId(p.id)
@@ -75,12 +77,18 @@ export default function PaymentTable({ payments, onChanged, showClient = true })
                   {p.status === 'pending' && (
                     <>
                       <Button size="sm" icon={CheckCircle2} title="Record full or partial payment" onClick={() => setPaying(p)}>Receive</Button>
+                      <IconButton icon={MessageCircle} title="Send amount details + PDF to customer on WhatsApp" onClick={() => setWa(p)} />
                       <IconButton icon={Bell} title="Send reminder now" disabled={busyId === p.id} onClick={() => remind(p)} />
                       <IconButton icon={Pencil} title="Edit amount / due date" onClick={() => setEditing(p)} />
                       <IconButton icon={Trash2} title={p.balance_of_id ? 'Waive balance' : 'Delete'} onClick={() => setDeleting(p)} />
                     </>
                   )}
-                  {p.status === 'paid' && <Button size="sm" variant="secondary" icon={Receipt} onClick={() => setReceipt(p.id)}>Receipt</Button>}
+                  {p.status === 'paid' && (
+                    <>
+                      <IconButton icon={MessageCircle} title="Send payment details + PDF to customer on WhatsApp" onClick={() => setWa(p)} />
+                      <Button size="sm" variant="secondary" icon={Receipt} onClick={() => setReceipt(p.id)}>Receipt</Button>
+                    </>
+                  )}
                   {p.status === 'cancelled' && <IconButton icon={Trash2} title="Delete" onClick={() => setDeleting(p)} />}
                 </div>
               </Td>
@@ -91,6 +99,7 @@ export default function PaymentTable({ payments, onChanged, showClient = true })
 
       <PayModal payment={paying} onClose={() => setPaying(null)} onPaid={(paid) => { onChanged?.(); setReceipt(paid.id) }} />
       <ReceiptModal paymentId={receipt} onClose={() => setReceipt(null)} />
+      <WhatsAppModal clientId={wa?.client_id} payment={wa} onClose={() => setWa(null)} />
       <EditPayment payment={editing} onClose={() => setEditing(null)} onSaved={onChanged} />
       <ConfirmModal open={!!deleting} danger title={deleting?.balance_of_id ? 'Waive this balance?' : 'Delete payment?'} confirmLabel={deleting?.balance_of_id ? 'Waive balance' : 'Delete'}
         message={deleting?.balance_of_id

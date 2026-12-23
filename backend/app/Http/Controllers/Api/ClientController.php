@@ -47,6 +47,7 @@ class ClientController extends Controller
         return [
             'client' => $client,
             'payments' => $payments,
+            'issuer' => ['name' => config('app.business_name'), 'whatsapp' => config('app.business_whatsapp')],
             'totals' => [
                 'first_payment_date' => $payments->where('status', 'paid')->min(fn ($p) => $p->paid_at->toDateString()),
                 'first_due_date' => $payments->min(fn ($p) => $p->due_date->toDateString()),

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AlertCircle, MessageSquare, Play, RotateCcw, Send, Smartphone } from 'lucide-react'
+import { AlertCircle, Play, RotateCcw, Send } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAuth } from '../auth'
 import { useFetch, useForm } from '../lib/hooks'
@@ -64,24 +64,16 @@ export default function Settings() {
       {data.sms_driver === 'log' && (
         <div className="mb-4 flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
           <AlertCircle className="mt-0.5 size-4 shrink-0" />
-          <div><b>Demo mode:</b> messages are generated and logged but <b>not actually delivered</b>. Set <code className="rounded bg-amber-100 px-1">SMS_DRIVER=twilio</code> and your Twilio credentials in <code className="rounded bg-amber-100 px-1">backend/.env</code> to send real SMS / WhatsApp. See the setup guide.</div>
+          <div><b>Demo mode:</b> messages are generated and logged but <b>not actually delivered</b>. Set <code className="rounded bg-amber-100 px-1">SMS_DRIVER=twilio</code> and your Twilio credentials in <code className="rounded bg-amber-100 px-1">backend/.env</code> to send real SMS. See the setup guide.</div>
         </div>
       )}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="lg:col-span-2">
-          <CardHeader title="Owner notifications" subtitle="Reminders and summaries are sent to this number." />
+          <CardHeader title="Owner notifications" subtitle="Reminders and summaries are sent to this number by SMS." />
           <div className="grid gap-x-6 gap-y-3 p-5 sm:grid-cols-2">
             <Input label="My mobile number" inputMode="tel" {...form.bind('owner_mobile')} />
             <Input label="Preferred notification time" type="time" hint="Daily reminders and summaries go out after this time." {...form.bind('notify_time')} />
-            <div>
-              <span className="mb-1 block text-xs font-medium text-slate-600">Send via</span>
-              <div className="grid grid-cols-2 gap-2">
-                {[['sms', 'SMS', Smartphone], ['whatsapp', 'WhatsApp', MessageSquare]].map(([k, l, Icon]) => (
-                  <button key={k} type="button" onClick={() => form.set('channel', k)} className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium ${v.channel === k ? 'border-brand bg-brand-50 text-brand-600' : 'border-slate-200 text-slate-600'}`}><Icon className="size-4" />{l}</button>
-                ))}
-              </div>
-            </div>
             <Input label="Repeat overdue reminder every (days)" type="number" min="1" max="30" {...form.bind('overdue_repeat_days')} />
             <div className="sm:col-span-2 divide-y divide-slate-100 rounded-xl border border-slate-100 px-4">
               <Toggle label="Payment reminders" hint="Master switch for all payment reminders." checked={!!v.reminders_enabled} onChange={(x) => form.set('reminders_enabled', x)} />

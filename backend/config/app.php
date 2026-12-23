@@ -16,6 +16,8 @@ return [
     'name' => env('APP_NAME', 'Abnexa ServiceHub'),
 
     'business_name' => env('BUSINESS_NAME', 'Abnexa'),
+    // Your WhatsApp number: printed on customer statements (messages are sent from your own WhatsApp).
+    'business_whatsapp' => env('BUSINESS_WHATSAPP', '9689030201'),
 
     /*
     |--------------------------------------------------------------------------

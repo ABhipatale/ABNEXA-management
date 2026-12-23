@@ -7,6 +7,7 @@ import { fmtDate, freqLabel, money } from '../lib/format'
 import { Badge, Button, Card, CardHeader, ConfirmModal, Empty, ErrorBox, Spinner, StatusBadge, Table, Tabs, Td, Th, useToast } from '../components/ui'
 import { ActivityModal, ClientModal, SubscriptionModal, Timeline } from '../components/forms'
 import PaymentTable from '../components/PaymentTable'
+import WhatsAppModal from '../components/WhatsAppModal'
 
 export default function ClientProfile() {
   const { id } = useParams()
@@ -16,6 +17,7 @@ export default function ClientProfile() {
   const [sub, setSub] = useState(null)
   const [act, setAct] = useState(null)
   const [delAct, setDelAct] = useState(null)
+  const [wa, setWa] = useState(false)
   const toast = useToast()
   const nav = useNavigate()
 
@@ -45,7 +47,10 @@ export default function ClientProfile() {
               </div>
             </div>
           </div>
-          <Button variant="secondary" icon={Pencil} onClick={() => setEditClient(true)}>Edit</Button>
+          <div className="flex gap-2">
+            <Button icon={MessageCircle} onClick={() => setWa(true)}>WhatsApp statement</Button>
+            <Button variant="secondary" icon={Pencil} onClick={() => setEditClient(true)}>Edit</Button>
+          </div>
         </div>
         <div className="mt-5 grid grid-cols-2 gap-3 border-t sm:grid-cols-4 border-slate-100 pt-4">
           {[['Revenue', totals.revenue, 'text-emerald-600'], ['Pending', totals.pending, 'text-amber-600'], ['Overdue', totals.overdue, 'text-red-600']].map(([l, v, cls]) => (
@@ -103,6 +108,7 @@ export default function ClientProfile() {
         </Card>
       )}
 
+      <WhatsAppModal clientId={wa ? c.id : null} onClose={() => setWa(false)} />
       <ClientModal open={editClient} client={c} onClose={() => setEditClient(false)} onSaved={reload} />
       <SubscriptionModal open={!!sub} subscription={sub?.sub} defaultClientId={c.id} onClose={() => setSub(null)} onSaved={reload} />
       <ActivityModal open={!!act} activity={act?.a} defaultClientId={c.id} onClose={() => setAct(null)} onSaved={reload} />

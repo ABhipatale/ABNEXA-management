@@ -115,12 +115,12 @@ class ReminderService
         $message = $this->render($payment, $settings);
         $overdue = $payment->due_date->lt(today());
 
-        $result = $this->gateway->send($settings->channel, (string) $settings->owner_mobile, $message);
+        $result = $this->gateway->send((string) $settings->owner_mobile, $message);
 
         $log = ReminderLog::create([
             'payment_reminder_id' => $reminder->id,
             'payment_id' => $payment->id,
-            'channel' => $settings->channel,
+            'channel' => 'sms',
             'recipient' => (string) $settings->owner_mobile,
             'message' => $message,
             'status' => $result['status'],
@@ -132,7 +132,7 @@ class ReminderService
             'type' => $overdue ? 'overdue_reminder' : 'payment_reminder',
             'title' => ($overdue ? 'Overdue: ' : 'Reminder: ').$payment->client->display_name,
             'message' => $message,
-            'channel' => $settings->channel,
+            'channel' => 'sms',
             'recipient' => $settings->owner_mobile,
             'status' => $result['status'],
             'meta' => ['payment_id' => $payment->id, 'client_id' => $payment->client_id, 'reminder_id' => $reminder->id],

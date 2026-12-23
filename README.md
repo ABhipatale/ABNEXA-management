@@ -46,14 +46,17 @@ It runs every minute but only acts after your **preferred notification time**, a
 
 **Reminder rules**: monthly/quarterly/custom/one-time → 3 days before, on the due date, then overdue (repeats every N days, default 2). Yearly → 8 days, 3 days, on the date, then overdue. Offsets and message templates are editable in Settings. Reminders stop the moment a payment is confirmed (or the service is paused/cancelled).
 
-**Real SMS / WhatsApp**: by default `SMS_DRIVER=log` (messages are generated and logged, not delivered). To deliver, set in `backend/.env`:
+**Real SMS**: by default `SMS_DRIVER=log` (messages are generated and logged, not delivered). To deliver owner reminders by SMS, set in `backend/.env`:
 ```
 SMS_DRIVER=twilio
 TWILIO_SID=…  TWILIO_TOKEN=…
 TWILIO_SMS_FROM=+1…            # SMS sender
-TWILIO_WHATSAPP_FROM=+1…       # WhatsApp sender / sandbox
 ```
-Then **Settings → Send test message**. Note: SMS to Indian numbers generally needs DLT registration; WhatsApp needs an approved sender/templates. To use MSG91/Fast2SMS instead, add a method in `app/Services/SmsGateway.php`.
+Then **Settings → Send test message**. Note: SMS to Indian numbers generally needs DLT registration. To use MSG91/Fast2SMS instead, add a method in `app/Services/SmsGateway.php`.
+
+**WhatsApp to customers**: no API or setup needed, it uses your own WhatsApp (`BUSINESS_WHATSAPP=9689030201` in `.env` is printed on statements). On a client page press **WhatsApp statement**, or the WhatsApp icon on any payment row. You get an editable message (total, paid, remaining, overdue, pending list) and a PDF statement:
+- **Share PDF + message** (phone): shares both at once; pick WhatsApp, then the customer.
+- **Open chat**: opens the customer's chat with the message filled in and downloads the PDF to attach.
 
 ## How billing works
 - **Products & Services** = your catalogue. **Subscriptions** = a service assigned to a client with amount, frequency (monthly/quarterly/yearly/one-time/custom), next due date, end date, status.
