@@ -1,0 +1,10 @@
+# Single-page app routing for Apache (cPanel / XAMPP): send unknown paths to index.html
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /
+  RewriteRule ^index\.html$ - [L]
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteCond %{REQUEST_URI} !^/(api|storage)/
+  RewriteRule . /index.html [L]
+</IfModule>

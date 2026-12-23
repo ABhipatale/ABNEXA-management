@@ -1,0 +1,51 @@
+<?php
+
+use App\Http\Controllers\Api\ActivityController;
+use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\ClientController;
+use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\NotificationController;
+use App\Http\Controllers\Api\PaymentController;
+use App\Http\Controllers\Api\ReportController;
+use App\Http\Controllers\Api\ServiceController;
+use App\Http\Controllers\Api\SettingsController;
+use App\Http\Controllers\Api\SubscriptionController;
+use Illuminate\Support\Facades\Route;
+
+Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+
+Route::middleware('auth:sanctum')->group(function () {
+    Route::post('/auth/logout', [AuthController::class, 'logout']);
+    Route::get('/auth/me', [AuthController::class, 'me']);
+    Route::put('/auth/profile', [AuthController::class, 'update']);
+
+    Route::get('/dashboard', DashboardController::class);
+
+    Route::apiResource('clients', ClientController::class);
+    Route::apiResource('services', ServiceController::class);
+    Route::apiResource('subscriptions', SubscriptionController::class);
+
+    Route::apiResource('payments', PaymentController::class)->except('store');
+    Route::post('/payments/{payment}/pay', [PaymentController::class, 'pay']);
+    Route::post('/payments/{payment}/remind', [PaymentController::class, 'remind']);
+    Route::get('/payments/{payment}/receipt', [PaymentController::class, 'receipt']);
+
+    Route::get('/activities', [ActivityController::class, 'index']);
+    Route::post('/activities', [ActivityController::class, 'store']);
+    Route::post('/activities/{activity}', [ActivityController::class, 'update']); // multipart-friendly update
+    Route::delete('/activities/{activity}', [ActivityController::class, 'destroy']);
+
+    Route::get('/notifications', [NotificationController::class, 'index']);
+    Route::get('/notifications/history', [NotificationController::class, 'history']);
+    Route::post('/notifications/read-all', [NotificationController::class, 'readAll']);
+    Route::patch('/reminders/{reminder}', [NotificationController::class, 'updateReminder']);
+    Route::post('/reminders/{reminder}/resend', [NotificationController::class, 'resend']);
+
+    Route::get('/reports/{type}', [ReportController::class, 'show']);
+
+    Route::get('/settings', [SettingsController::class, 'show']);
+    Route::put('/settings', [SettingsController::class, 'update']);
+    Route::post('/settings/test-message', [SettingsController::class, 'test']);
+    Route::post('/settings/send-summary', [SettingsController::class, 'sendSummary']);
+    Route::post('/settings/run-now', [SettingsController::class, 'runNow']);
+});

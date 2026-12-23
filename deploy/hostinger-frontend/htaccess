@@ -1,0 +1,25 @@
+# management.abnexa.in : React frontend + Laravel API in ONE web folder (public_html/management)
+DirectoryIndex index.html index.php
+Options -Indexes
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  RewriteCond %{HTTPS} off
+  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+  # Pass the Bearer token to PHP
+  RewriteCond %{HTTP:Authorization} .
+  RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+  # API + health check -> Laravel
+  RewriteRule ^api(/.*)?$ index.php [L]
+  RewriteRule ^up$ index.php [L]
+
+  # Real files (assets, uploads) are served directly; anything else -> React app
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteRule ^ index.html [L]
+</IfModule>
+<FilesMatch "^\.(?!well-known)">
+  Require all denied
+</FilesMatch>
