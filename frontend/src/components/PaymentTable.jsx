@@ -5,6 +5,7 @@ import { clientName, fmtDate, freqLabel, label, money, relativeDue } from '../li
 import { Button, ConfirmModal, IconButton, Input, Modal, StatusBadge, Table, Td, Th, useToast } from './ui'
 import { PayModal, ReceiptModal } from './forms'
 import WhatsAppModal from './WhatsAppModal'
+import { t } from '../lib/i18n'
 import { Link } from 'react-router-dom'
 
 /** Payments table with the full action set (confirm paid, remind, receipt, edit, delete). */
@@ -31,12 +32,12 @@ export default function PaymentTable({ payments, onChanged, showClient = true })
       <Table>
         <thead className="border-y border-slate-100 bg-slate-50/60">
           <tr>
-            {showClient && <Th>Client</Th>}
-            <Th>Service</Th>
-            <Th>Due</Th>
-            <Th className="text-right">Amount</Th>
-            <Th>Status</Th>
-            <Th className="text-right">Actions</Th>
+            {showClient && <Th>{t('Client')}</Th>}
+            <Th>{t('Service')}</Th>
+            <Th>{t('Due')}</Th>
+            <Th className="text-right">{t('Amount')}</Th>
+            <Th>{t('Status')}</Th>
+            <Th className="text-right">{t('Actions')}</Th>
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
@@ -76,17 +77,17 @@ export default function PaymentTable({ payments, onChanged, showClient = true })
                 <div className="flex justify-end gap-1">
                   {p.status === 'pending' && (
                     <>
-                      <Button size="sm" icon={CheckCircle2} title="Record full or partial payment" onClick={() => setPaying(p)}>Receive</Button>
+                      <Button size="sm" icon={CheckCircle2} title="Record full or partial payment" onClick={() => setPaying(p)}>{t('Receive')}</Button>
                       <IconButton icon={MessageCircle} title="Send amount details + PDF to customer on WhatsApp" onClick={() => setWa(p)} />
-                      <IconButton icon={Bell} title="Send reminder now" disabled={busyId === p.id} onClick={() => remind(p)} />
-                      <IconButton icon={Pencil} title="Edit amount / due date" onClick={() => setEditing(p)} />
-                      <IconButton icon={Trash2} title={p.balance_of_id ? 'Waive balance' : 'Delete'} onClick={() => setDeleting(p)} />
+                      <IconButton icon={Bell} title={t('Send reminder now')} disabled={busyId === p.id} onClick={() => remind(p)} />
+                      <IconButton icon={Pencil} title={t('Edit amount / due date')} onClick={() => setEditing(p)} />
+                      <IconButton icon={Trash2} title={t(p.balance_of_id ? 'Waive balance' : 'Delete')} onClick={() => setDeleting(p)} />
                     </>
                   )}
                   {p.status === 'paid' && (
                     <>
                       <IconButton icon={MessageCircle} title="Send payment details + PDF to customer on WhatsApp" onClick={() => setWa(p)} />
-                      <Button size="sm" variant="secondary" icon={Receipt} onClick={() => setReceipt(p.id)}>Receipt</Button>
+                      <Button size="sm" variant="secondary" icon={Receipt} onClick={() => setReceipt(p.id)}>{t('Receipt')}</Button>
                     </>
                   )}
                   {p.status === 'cancelled' && <IconButton icon={Trash2} title="Delete" onClick={() => setDeleting(p)} />}

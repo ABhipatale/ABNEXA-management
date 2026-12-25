@@ -1,6 +1,8 @@
+import { t } from './i18n'
+
 const inr = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 })
 
-export const money = (v) => `₹${inr.format(Number(v || 0))}`
+export const money = (v) => { const n = Number(v || 0); return `${n < 0 ? '-' : ''}₹${inr.format(Math.abs(n))}` }
 export const moneyCompact = (v) => {
   const n = Number(v || 0)
   if (n >= 1e7) return `₹${(n / 1e7).toFixed(1)}Cr`
@@ -39,13 +41,13 @@ export const daysFromToday = (iso) => {
 }
 export const relativeDue = (iso) => {
   const n = daysFromToday(iso)
-  if (n === 0) return 'Today'
-  if (n === 1) return 'Tomorrow'
-  if (n === -1) return 'Yesterday'
-  return n > 0 ? `in ${n} days` : `${-n} days ago`
+  if (n === 0) return t('Today')
+  if (n === 1) return t('Tomorrow')
+  if (n === -1) return t('Yesterday')
+  return n > 0 ? t('in {n} days', { n }) : t('{n} days ago', { n: -n })
 }
 
-export const label = (s) => (s ? String(s).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : '')
+export const label = (s) => (s ? t(String(s).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())) : '')
 export const clientName = (c) => c?.business_name || c?.name || ''
 
 export const FREQUENCIES = [
@@ -55,7 +57,7 @@ export const FREQUENCIES = [
   { value: 'one_time', label: 'One-Time Payment' },
   { value: 'custom', label: 'Custom Billing' },
 ]
-export const freqLabel = (f) => FREQUENCIES.find((x) => x.value === f)?.label || label(f)
+export const freqLabel = (f) => t(FREQUENCIES.find((x) => x.value === f)?.label || label(f))
 
 export function downloadCSV(filename, rows) {
   const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`

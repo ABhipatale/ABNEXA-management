@@ -13,7 +13,7 @@ class Subscription extends Model
     protected $fillable = [
         'client_id', 'service_id', 'title', 'description', 'start_date', 'end_date', 'amount',
         'payment_type', 'billing_frequency', 'custom_interval_days', 'anchor_day', 'next_due_date',
-        'status', 'payment_method_pref', 'notes',
+        'status', 'payment_method_pref', 'notes', 'milestones', 'domain', 'provider', 'cost_price',
     ];
 
     protected $appends = ['payment_status'];
@@ -25,6 +25,8 @@ class Subscription extends Model
             'end_date' => 'date:Y-m-d',
             'next_due_date' => 'date:Y-m-d',
             'amount' => 'decimal:2',
+            'cost_price' => 'decimal:2',
+            'milestones' => 'array',
         ];
     }
 
@@ -60,6 +62,12 @@ class Subscription extends Model
         }
 
         return $open->due_date->lt(today()) ? 'overdue' : 'pending';
+    }
+
+    /** A one-time project split into instalments (each milestone is its own payment). */
+    public function hasMilestones(): bool
+    {
+        return ! $this->isRecurring() && ! empty($this->milestones);
     }
 
     public function isRecurring(): bool

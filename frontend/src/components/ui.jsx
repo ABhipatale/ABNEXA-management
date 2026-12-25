@@ -198,7 +198,7 @@ export const SearchInput = (props) => (
   />
 )
 export const FilterSelect = ({ className, children, ...rest }) => (
-  <select {...rest} className={cx(inputCls, 'w-auto', className)}>
+  <select {...rest} className={cx(inputCls.replace('w-full', ''), 'w-full sm:w-auto', className)}>
     {children}
   </select>
 )

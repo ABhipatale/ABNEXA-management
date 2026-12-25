@@ -4,6 +4,7 @@ import { api } from '../lib/api'
 import { useAuth } from '../auth'
 import { useFetch, useForm } from '../lib/hooks'
 import { Button, Card, CardHeader, ErrorBox, Input, PageHeader, Spinner, Textarea, Toggle, useToast } from '../components/ui'
+import { getLang, setLang, t } from '../lib/i18n'
 
 const TOKENS = ['{owner_name}', '{client_name}', '{service}', '{amount}', '{due_date}', '{frequency}', '{status}', '{days_overdue}']
 const TEMPLATE_LABELS = { monthly: 'Monthly / quarterly / custom reminder', yearly: 'Yearly renewal reminder', overdue: 'Overdue reminder' }
@@ -59,7 +60,19 @@ export default function Settings() {
 
   return (
     <>
-      <PageHeader title="Settings" subtitle="Where and when you receive reminders and summaries." />
+      <PageHeader title={t('Settings')} subtitle="Where and when you receive reminders and summaries." />
+
+      <Card className="mb-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 p-5">
+          <div><div className="text-sm font-semibold text-slate-900">{t('App language')}</div><div className="text-xs text-slate-500">English / मराठी</div></div>
+          <div className="flex gap-2">
+            {[['en', 'English'], ['mr', 'मराठी']].map(([k, l]) => (
+              <button key={k} type="button" onClick={() => getLang() !== k && setLang(k)}
+                className={`rounded-lg border px-4 py-2 text-sm font-medium ${getLang() === k ? 'border-brand bg-brand-50 text-brand-600' : 'border-slate-200 text-slate-600'}`}>{l}</button>
+            ))}
+          </div>
+        </div>
+      </Card>
 
       {data.sms_driver === 'log' && (
         <div className="mb-4 flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
@@ -77,6 +90,7 @@ export default function Settings() {
             <Input label="Repeat overdue reminder every (days)" type="number" min="1" max="30" {...form.bind('overdue_repeat_days')} />
             <div className="sm:col-span-2 divide-y divide-slate-100 rounded-xl border border-slate-100 px-4">
               <Toggle label="Payment reminders" hint="Master switch for all payment reminders." checked={!!v.reminders_enabled} onChange={(x) => form.set('reminders_enabled', x)} />
+              <Toggle label={t('Daily follow-up SMS')} hint={t('Every morning: who to call today (overdue and due today).')} checked={!!v.daily_enabled} onChange={(x) => form.set('daily_enabled', x)} />
               <Toggle label="Weekly summary" hint="Every Monday: last week's income, pending, renewals this week." checked={!!v.weekly_enabled} onChange={(x) => form.set('weekly_enabled', x)} />
               <Toggle label="Monthly summary" hint="1st of each month: previous month's income, breakdown and outstanding." checked={!!v.monthly_enabled} onChange={(x) => form.set('monthly_enabled', x)} />
             </div>
@@ -102,6 +116,7 @@ export default function Settings() {
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <Button onClick={save} loading={busy === 'save'}>Save notification settings</Button>
         <Button variant="secondary" icon={Send} loading={busy === 'test'} onClick={() => run('test', () => api.post('/settings/test-message'), (r) => r.status === 'failed' ? `Failed: ${r.response}` : r.status === 'simulated' ? 'Test message logged (demo mode)' : 'Test message sent')}>Send test message</Button>
+        <Button variant="secondary" loading={busy === 'daily'} onClick={() => run('daily', () => api.post('/settings/send-summary', { type: 'daily' }), 'Daily follow-ups sent')}>{t("Send today's follow-ups now")}</Button>
         <Button variant="secondary" loading={busy === 'weekly'} onClick={() => run('weekly', () => api.post('/settings/send-summary', { type: 'weekly' }), 'Weekly summary sent')}>Send weekly summary now</Button>
         <Button variant="secondary" loading={busy === 'monthly'} onClick={() => run('monthly', () => api.post('/settings/send-summary', { type: 'monthly' }), 'Monthly summary sent')}>Send monthly summary now</Button>
         <Button variant="secondary" icon={Play} loading={busy === 'cycle'} onClick={() => run('cycle', () => api.post('/settings/run-now'), (r) => r.output)}>Run reminder check now</Button>

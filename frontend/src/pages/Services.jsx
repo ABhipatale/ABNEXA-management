@@ -4,6 +4,7 @@ import { api } from '../lib/api'
 import { useFetch, useForm } from '../lib/hooks'
 import { FREQUENCIES, freqLabel, money } from '../lib/format'
 import { Badge, Button, Card, ConfirmModal, Empty, ErrorBox, IconButton, Input, Modal, PageHeader, Select, Spinner, Textarea, Toggle, useToast } from '../components/ui'
+import { SERVICE_TYPES } from '../components/NewWork'
 
 function ServiceModal({ service, open, onClose, onSaved }) {
   const toast = useToast()
@@ -24,7 +25,7 @@ function ServiceModal({ service, open, onClose, onSaved }) {
         <Input className="sm:col-span-2" label="Service name *" {...form.bind('name')} />
         <Input label="Service type" placeholder="Pick or type: Website, Hosting…" list="service-types" hint="Dues and reports are grouped by this." {...form.bind('category')} />
         <datalist id="service-types">
-          {['Website', 'Mobile App', 'Software', 'Hosting & Domain', 'AMC / Support', 'SEO & Marketing', 'Design', 'Other'].map((t) => <option key={t} value={t} />)}
+          {SERVICE_TYPES.map((x) => <option key={x} value={x} />)}
         </datalist>
         <Input label="Default amount (₹) *" type="number" min="0" {...form.bind('default_amount')} />
         <Select label="Default billing" {...form.bind('default_frequency')}>{FREQUENCIES.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}</Select>

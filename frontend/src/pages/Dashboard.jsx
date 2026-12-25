@@ -11,6 +11,8 @@ import { clientName, fmtDate, money, moneyCompact, relativeDue } from '../lib/fo
 import { Button, Card, CardHeader, Empty, ErrorBox, PageHeader, Spinner, StatCard, StatusBadge } from '../components/ui'
 import PaymentCalendar from '../components/PaymentCalendar'
 import { useAuth } from '../auth'
+import { t } from '../lib/i18n'
+import { openNewWork } from '../components/Layout'
 
 const GREEN = '#10b981'
 const NAVY = '#0f172a'
@@ -26,42 +28,42 @@ export default function Dashboard() {
   if (error) return <ErrorBox error={error} onRetry={reload} />
   const { stats: s, charts, upcoming_renewals, top_dues = [], expiring_services, recent_activities } = data
   const hour = new Date().getHours()
-  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
+  const greeting = t(hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening')
   const methodData = [{ name: 'Online', value: s.online_revenue }, { name: 'Offline', value: s.offline_revenue }]
 
   return (
     <>
       <PageHeader
         title={`${greeting}, ${user.name.split(' ')[0]}`}
-        subtitle={s.overdue_count ? `${s.overdue_count} overdue payment${s.overdue_count > 1 ? 's' : ''} need attention (${money(s.overdue_total)}).` : 'You are all caught up — no overdue payments.'}
+        subtitle={s.overdue_count ? t('{n} overdue payments need attention ({amount}).', { n: s.overdue_count, amount: money(s.overdue_total) }) : t('You are all caught up — no overdue payments.')}
         actions={
           <>
-            <Button variant="secondary" icon={UserPlus} onClick={() => nav('/clients?new=1')}>Client</Button>
-            <Button variant="secondary" icon={Repeat} onClick={() => nav('/subscriptions?new=1')}>Subscription</Button>
-            <Button variant="secondary" icon={Wrench} onClick={() => nav('/work-history?new=1')}>Log work</Button>
-            <Button icon={Zap} onClick={() => nav('/payments?status=open')}>Record payment</Button>
+            <Button variant="secondary" icon={UserPlus} onClick={() => nav('/clients?new=1')}>{t('Add client')}</Button>
+            <Button variant="secondary" icon={Wrench} onClick={() => nav('/work-history?new=1')}>{t('Log work')}</Button>
+            <Button variant="secondary" icon={Zap} onClick={() => nav('/dues')}>{t('Record a payment')}</Button>
+            <Button icon={Repeat} onClick={openNewWork}>{t('New work')}</Button>
           </>
         }
       />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
-        <StatCard title="Total clients" value={s.total_clients} sub={`${s.active_clients} active`} icon={Users} accent="navy" onClick={() => nav('/clients')} />
-        <StatCard title="Active services" value={s.active_services} icon={Repeat} accent="blue" onClick={() => nav('/subscriptions')} />
-        <StatCard title="Monthly recurring (MRR)" value={money(s.mrr)} sub={`ARR ${moneyCompact(s.arr)}`} icon={TrendingUp} />
-        <StatCard title="Revenue this year" value={money(s.revenue_this_year)} sub={`This month ${money(s.revenue_this_month)}`} icon={CircleDollarSign} />
-        <StatCard title="Total collected" value={money(s.total_collected)} icon={CheckCircle2} />
-        <StatCard title="Total remaining" value={money(s.pending_total)} sub={`${s.pending_count} open payments`} icon={Hourglass} accent="amber" onClick={() => nav('/dues')} />
-        <StatCard title="Overdue payments" value={money(s.overdue_total)} sub={`${s.overdue_count} payments`} icon={AlertTriangle} accent="red" onClick={() => nav('/dues')} />
-        <StatCard title="Today's collections" value={money(s.todays_collection)} icon={Banknote} />
-        <StatCard title="Upcoming renewals" value={s.upcoming_renewals_count} sub={`${money(s.upcoming_renewals_amount)} in 30 days`} icon={CalendarClock} accent="amber" onClick={() => nav('/renewals')} />
-        <StatCard title="Expiring services" value={s.expiring_count} sub="ending in 30 days" icon={Clock} accent="red" onClick={() => nav('/renewals')} />
-        <StatCard title="Online revenue" value={money(s.online_revenue)} icon={Globe} accent="violet" />
-        <StatCard title="Offline revenue" value={money(s.offline_revenue)} icon={Store} accent="blue" />
+        <StatCard title={t('Total clients')} value={s.total_clients} sub={t('{n} active', { n: s.active_clients })} icon={Users} accent="navy" onClick={() => nav('/clients')} />
+        <StatCard title={t('Active services')} value={s.active_services} icon={Repeat} accent="blue" onClick={() => nav('/subscriptions')} />
+        <StatCard title={t('Monthly recurring (MRR)')} value={money(s.mrr)} sub={`ARR ${moneyCompact(s.arr)}`} icon={TrendingUp} />
+        <StatCard title={t('Revenue this year')} value={money(s.revenue_this_year)} sub={t('This month {amount}', { amount: money(s.revenue_this_month) })} icon={CircleDollarSign} />
+        <StatCard title={t('Total collected')} value={money(s.total_collected)} icon={CheckCircle2} />
+        <StatCard title={t('Total remaining')} value={money(s.pending_total)} sub={t('{n} open payments', { n: s.pending_count })} icon={Hourglass} accent="amber" onClick={() => nav('/dues')} />
+        <StatCard title={t('Overdue payments')} value={money(s.overdue_total)} sub={t('{n} payments', { n: s.overdue_count })} icon={AlertTriangle} accent="red" onClick={() => nav('/dues')} />
+        <StatCard title={t("Today's collections")} value={money(s.todays_collection)} icon={Banknote} />
+        <StatCard title={t('Upcoming renewals')} value={s.upcoming_renewals_count} sub={t('{amount} in 30 days', { amount: money(s.upcoming_renewals_amount) })} icon={CalendarClock} accent="amber" onClick={() => nav('/dues')} />
+        <StatCard title={t('Expiring services')} value={s.expiring_count} sub={t('ending in 30 days')} icon={Clock} accent="red" onClick={() => nav('/subscriptions')} />
+        <StatCard title={t('Online revenue')} value={money(s.online_revenue)} icon={Globe} accent="violet" />
+        <StatCard title={t('Offline revenue')} value={money(s.offline_revenue)} icon={Store} accent="blue" />
       </div>
 
       <div className="mt-5 grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <CardHeader title="Monthly revenue" subtitle="Collected over the last 12 months" />
+          <CardHeader title={t('Monthly revenue')} subtitle={t('Collected over the last 12 months')} />
           <div className="h-64 p-3">
             <ResponsiveContainer>
               <AreaChart data={charts.monthly}>
@@ -70,15 +72,15 @@ export default function Dashboard() {
                 <XAxis dataKey="label" {...axis} />
                 <YAxis {...axis} tickFormatter={moneyCompact} width={48} />
                 <Tooltip {...tip} />
-                <Area type="monotone" dataKey="revenue" name="Revenue" stroke={GREEN} strokeWidth={2.5} fill="url(#g)" />
+                <Area type="monotone" dataKey="revenue" name={t('Revenue')} stroke={GREEN} strokeWidth={2.5} fill="url(#g)" />
               </AreaChart>
             </ResponsiveContainer>
           </div>
         </Card>
         <Card>
-          <CardHeader title="Online vs offline" subtitle="All confirmed payments" />
+          <CardHeader title={t('Online vs offline')} subtitle={t('All confirmed payments')} />
           <div className="h-64 p-3">
-            {s.total_collected === 0 ? <Empty title="No payments yet" /> : (
+            {s.total_collected === 0 ? <Empty title={t('No payments yet')} /> : (
               <ResponsiveContainer>
                 <PieChart>
                   <Pie data={methodData} dataKey="value" innerRadius={55} outerRadius={85} paddingAngle={3} stroke="none">
@@ -92,7 +94,7 @@ export default function Dashboard() {
           </div>
         </Card>
         <Card className="lg:col-span-2">
-          <CardHeader title="Payment collection" subtitle="Expected vs collected, last 6 months" />
+          <CardHeader title={t('Payment collection')} subtitle={t('Expected vs collected, last 6 months')} />
           <div className="h-64 p-3">
             <ResponsiveContainer>
               <BarChart data={charts.collection} barGap={4}>
@@ -101,14 +103,14 @@ export default function Dashboard() {
                 <YAxis {...axis} tickFormatter={moneyCompact} width={48} />
                 <Tooltip {...tip} cursor={{ fill: '#f8fafc' }} />
                 <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
-                <Bar dataKey="expected" name="Expected" fill="#cbd5e1" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="collected" name="Collected" fill={GREEN} radius={[4, 4, 0, 0]} />
+                <Bar dataKey="expected" name={t('Expected')} fill="#cbd5e1" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="collected" name={t('Collected')} fill={GREEN} radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </Card>
         <Card>
-          <CardHeader title="Yearly revenue" subtitle="Last 5 years" />
+          <CardHeader title={t('Yearly revenue')} subtitle={t('Last 5 years')} />
           <div className="h-64 p-3">
             <ResponsiveContainer>
               <BarChart data={charts.yearly}>
@@ -125,8 +127,8 @@ export default function Dashboard() {
 
       <div className="mt-5 grid gap-4 lg:grid-cols-3">
         <Card>
-          <CardHeader title="Who owes you" subtitle="Clients with the most dues" action={<Link to="/dues" className="text-xs font-medium text-brand-600">All dues</Link>} />
-          {top_dues.length === 0 ? <Empty title="No dues: everyone has paid" icon={CheckCircle2} /> : (
+          <CardHeader title={t('Who owes you')} subtitle={t('Clients with the most dues')} action={<Link to="/dues" className="text-xs font-medium text-brand-600">{t('All dues')}</Link>} />
+          {top_dues.length === 0 ? <Empty title={t('No dues: everyone has paid')} icon={CheckCircle2} /> : (
             <ul className="divide-y divide-slate-100 p-2">
               {top_dues.map((d) => (
                 <li key={d.client_id}>
@@ -134,8 +136,8 @@ export default function Dashboard() {
                     <div className="min-w-0">
                       <div className="truncate text-sm font-medium">{d.client}</div>
                       <div className="truncate text-xs text-slate-500">
-                        {d.items} open payment{d.items > 1 ? 's' : ''}
-                        {d.overdue > 0 ? <span className="text-red-600"> · {money(d.overdue)} overdue</span> : ` · next due ${fmtDate(d.oldest_due)}`}
+                        {t('{n} open payments', { n: d.items })}
+                        {d.overdue > 0 ? <span className="text-red-600"> · {t('{amount} overdue', { amount: money(d.overdue) })}</span> : ` · ${t('next due {date}', { date: fmtDate(d.oldest_due) })}`}
                       </div>
                     </div>
                     <div className="text-sm font-semibold tabular-nums">{money(d.remaining)}</div>
@@ -146,8 +148,8 @@ export default function Dashboard() {
           )}
         </Card>
         <Card>
-          <CardHeader title="Upcoming renewals" subtitle="Next 30 days" action={<Link to="/renewals" className="text-xs font-medium text-brand-600">View all</Link>} />
-          {upcoming_renewals.length === 0 ? <Empty title="Nothing due soon" /> : (
+          <CardHeader title={t('Upcoming renewals')} subtitle={t('Next 30 days')} action={<Link to="/dues" className="text-xs font-medium text-brand-600">{t('View all')}</Link>} />
+          {upcoming_renewals.length === 0 ? <Empty title={t('Nothing due soon')} /> : (
             <ul className="divide-y divide-slate-100 p-2">
               {upcoming_renewals.map((p) => (
                 <li key={p.id} className="flex items-center justify-between gap-3 px-3 py-2.5">
@@ -162,8 +164,8 @@ export default function Dashboard() {
           )}
         </Card>
         <Card>
-          <CardHeader title="Expiring services" subtitle="Ending within 30 days" />
-          {expiring_services.length === 0 ? <Empty title="No services expiring" /> : (
+          <CardHeader title={t('Expiring services')} subtitle={t('Ending within 30 days')} />
+          {expiring_services.length === 0 ? <Empty title={t('No services expiring')} /> : (
             <ul className="divide-y divide-slate-100 p-2">
               {expiring_services.map((x) => (
                 <li key={x.id} className="flex items-center justify-between gap-3 px-3 py-2.5">
@@ -182,8 +184,8 @@ export default function Dashboard() {
       <div className="mt-5 grid gap-4 lg:grid-cols-2">
         <PaymentCalendar />
         <Card>
-          <CardHeader title="Recent activity" subtitle="Payments and work" />
-          {recent_activities.length === 0 ? <Empty title="No activity yet" /> : (
+          <CardHeader title={t('Recent activity')} subtitle={t('Payments and work')} />
+          {recent_activities.length === 0 ? <Empty title={t('No activity yet')} /> : (
             <ul className="divide-y divide-slate-100 p-2">
               {recent_activities.map((a, i) => (
                 <li key={i} className="flex items-start gap-3 px-3 py-2.5">

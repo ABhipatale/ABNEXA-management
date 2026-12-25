@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\ReportController;
 use App\Http\Controllers\Api\ServiceController;
 use App\Http\Controllers\Api\SettingsController;
 use App\Http\Controllers\Api\SubscriptionController;
+use App\Http\Controllers\Api\WorkController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
@@ -26,6 +27,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::apiResource('clients', ClientController::class);
     Route::apiResource('services', ServiceController::class);
     Route::apiResource('subscriptions', SubscriptionController::class);
+    Route::post('/work', [WorkController::class, 'store']);
 
     Route::apiResource('payments', PaymentController::class)->except('store');
     Route::post('/payments/{payment}/pay', [PaymentController::class, 'pay']);

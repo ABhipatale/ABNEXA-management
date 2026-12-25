@@ -6,8 +6,9 @@ import { FREQUENCIES, clientName, daysFromToday, fmtDate, freqLabel, money } fro
 import { Badge, Button, Card, Empty, ErrorBox, FilterSelect, IconButton, PageHeader, SearchInput, Spinner, StatCard, cx } from '../components/ui'
 import { PayModal } from '../components/forms'
 import WhatsAppModal from '../components/WhatsAppModal'
+import { t } from '../lib/i18n'
 
-const categoryOf = (p) => p.subscription?.service?.category?.trim() || 'Other'
+const categoryOf = (p) => p.subscription?.service?.category?.trim() || t('Other')
 const total = (rows) => rows.reduce((t, p) => t + Number(p.amount || 0), 0)
 
 /** Who owes what: every pending payment, grouped client by client, filterable by service type. */
@@ -79,18 +80,18 @@ export default function Dues() {
 
   return (
     <>
-      <PageHeader title="Dues" subtitle="Who owes you what, client by client and service by service." />
+      <PageHeader title={t('Dues')} subtitle={t('Who owes you what, client by client and service by service.')} />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard title="Total remaining" value={money(total(all))} sub={`${all.length} open payments`} icon={Wallet} accent="amber" onClick={() => setShow('all')} />
-        <StatCard title="Overdue" value={money(total(overdueRows))} sub={`${overdueRows.length} past due date`} icon={AlertTriangle} accent="red" onClick={() => setShow('overdue')} />
-        <StatCard title="Due in next 7 days" value={money(total(weekRows))} sub={`${weekRows.length} payments`} icon={CalendarClock} accent="blue" onClick={() => setShow('week')} />
-        <StatCard title="Clients with dues" value={clientCount} icon={Users} accent="navy" />
+        <StatCard title={t('Total remaining')} value={money(total(all))} sub={t('{n} open payments', { n: all.length })} icon={Wallet} accent="amber" onClick={() => setShow('all')} />
+        <StatCard title={t('Overdue')} value={money(total(overdueRows))} sub={t('{n} past due date', { n: overdueRows.length })} icon={AlertTriangle} accent="red" onClick={() => setShow('overdue')} />
+        <StatCard title={t('Due in next 7 days')} value={money(total(weekRows))} sub={t('{n} payments', { n: weekRows.length })} icon={CalendarClock} accent="blue" onClick={() => setShow('week')} />
+        <StatCard title={t('Clients with dues')} value={clientCount} icon={Users} accent="navy" />
       </div>
 
       {byCategory.length > 0 && (
         <div className="mt-4 flex flex-wrap gap-2">
-          <span className="self-center text-xs font-medium text-slate-500">By service type:</span>
+          <span className="self-center text-xs font-medium text-slate-500">{t('By service type:')}</span>
           {byCategory.map(([k, v]) => (
             <button key={k} type="button" onClick={() => setCategory(category === k ? '' : k)}
               className={cx('rounded-full border px-3 py-1 text-sm transition',
@@ -103,35 +104,35 @@ export default function Dues() {
 
       <Card className="mt-4">
         <div className="flex flex-wrap gap-2 p-4">
-          <SearchInput placeholder="Search client, mobile, service…" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <SearchInput placeholder={t('Search client, mobile, service…')} value={search} onChange={(e) => setSearch(e.target.value)} />
           <FilterSelect value={show} onChange={(e) => setShow(e.target.value)}>
-            <option value="all">All dues</option>
-            <option value="overdue">Overdue only</option>
-            <option value="week">Overdue + next 7 days</option>
+            <option value="all">{t('All dues')}</option>
+            <option value="overdue">{t('Overdue only')}</option>
+            <option value="week">{t('Overdue + next 7 days')}</option>
           </FilterSelect>
           <FilterSelect value={frequency} onChange={(e) => setFrequency(e.target.value)}>
-            <option value="">All billing types</option>
-            {FREQUENCIES.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
+            <option value="">{t('All billing types')}</option>
+            {FREQUENCIES.map((f) => <option key={f.value} value={f.value}>{t(f.label)}</option>)}
           </FilterSelect>
           <FilterSelect value={sort} onChange={(e) => setSort(e.target.value)}>
-            <option value="overdue">Most overdue amount first</option>
-            <option value="oldest">Oldest due first</option>
-            <option value="amount">Highest remaining first</option>
-            <option value="name">Client name</option>
+            <option value="overdue">{t('Most overdue amount first')}</option>
+            <option value="oldest">{t('Oldest due first')}</option>
+            <option value="amount">{t('Highest remaining first')}</option>
+            <option value="name">{t('Client name')}</option>
           </FilterSelect>
           {filtered && (
-            <Button variant="ghost" size="sm" onClick={() => { setSearch(''); setCategory(''); setFrequency(''); setShow('all') }}>Clear filters</Button>
+            <Button variant="ghost" size="sm" onClick={() => { setSearch(''); setCategory(''); setFrequency(''); setShow('all') }}>{t('Clear filters')}</Button>
           )}
         </div>
         {filtered && (
           <div className="border-t border-slate-100 px-4 py-2 text-sm text-slate-600">
-            Showing <b>{money(total(rows))}</b> from {clients.length} client{clients.length === 1 ? '' : 's'}
+            {t('Showing {amount} from {n} clients', { amount: money(total(rows)), n: clients.length })}
           </div>
         )}
       </Card>
 
       {clients.length === 0 ? (
-        <Card className="mt-4"><Empty icon={CheckCircle2} title={all.length ? 'No dues match these filters' : 'No dues: everyone has paid'} /></Card>
+        <Card className="mt-4"><Empty icon={CheckCircle2} title={t(all.length ? 'No dues match these filters' : 'No dues: everyone has paid')} /></Card>
       ) : (
         <div className="mt-4 space-y-3">
           {clients.map((g) => (
@@ -145,18 +146,18 @@ export default function Dues() {
                     <Link to={`/clients/${g.client.id}`} className="block truncate font-semibold text-slate-900 hover:text-brand-600">{clientName(g.client)}</Link>
                     <div className="truncate text-xs text-slate-500">
                       {g.client.business_name ? `${g.client.name} · ` : ''}{g.client.mobile}
-                      {g.oldestDays > 0 && <span className="font-medium text-red-600"> · oldest {g.oldestDays} day{g.oldestDays > 1 ? 's' : ''} overdue</span>}
+                      {g.oldestDays > 0 && <span className="font-medium text-red-600"> · {t('oldest {n} days overdue', { n: g.oldestDays })}</span>}
                     </div>
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
                   <div className="text-right">
                     <div className="text-lg font-semibold tabular-nums text-slate-900">{money(g.remaining)}</div>
-                    <div className="text-xs tabular-nums">{g.overdue > 0 ? <span className="font-medium text-red-600">{money(g.overdue)} overdue</span> : <span className="text-slate-500">not overdue yet</span>}</div>
+                    <div className="text-xs tabular-nums">{g.overdue > 0 ? <span className="font-medium text-red-600">{t('{amount} overdue', { amount: money(g.overdue) })}</span> : <span className="text-slate-500">{t('not overdue yet')}</span>}</div>
                   </div>
                   <div className="flex gap-1">
-                    <a href={`tel:${g.client.mobile}`} title="Call" className="grid size-9 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"><Phone className="size-4" /></a>
-                    <IconButton icon={MessageCircle} title="Send WhatsApp statement" onClick={() => setWa({ clientId: g.client.id })} />
+                    <a href={`tel:${g.client.mobile}`} title={t('Call')} className="grid size-9 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"><Phone className="size-4" /></a>
+                    <IconButton icon={MessageCircle} title={t('Send WhatsApp statement')} onClick={() => setWa({ clientId: g.client.id })} />
                   </div>
                 </div>
               </div>
@@ -170,20 +171,20 @@ export default function Dues() {
                           <span className="text-sm font-medium text-slate-800">{p.subscription?.title}</span>
                           <Badge>{categoryOf(p)}</Badge>
                           <Badge tone="violet">{freqLabel(p.subscription?.billing_frequency)}</Badge>
-                          {p.balance_of_id && <Badge tone="amber">Balance</Badge>}
-                          {p.subscription?.status && p.subscription.status !== 'active' && <Badge tone="slate">Service {p.subscription.status}</Badge>}
+                          {p.balance_of_id && <Badge tone="amber">{t('Balance')}</Badge>}
+                          {p.subscription?.status && p.subscription.status !== 'active' && <Badge tone="slate">{t('Service {status}', { status: t(p.subscription.status[0].toUpperCase() + p.subscription.status.slice(1)) })}</Badge>}
                         </div>
                         <div className="text-xs text-slate-500">
-                          {p.period_label} · due {fmtDate(p.due_date)}{' '}
+                          {p.period_label} · {t('due')} {fmtDate(p.due_date)}{' '}
                           <span className={d < 0 ? 'font-medium text-red-600' : d <= 7 ? 'font-medium text-amber-700' : ''}>
-                            ({d < 0 ? `${-d} day${d < -1 ? 's' : ''} overdue` : d === 0 ? 'today' : `in ${d} day${d > 1 ? 's' : ''}`})
+                            ({d < 0 ? t('{n} days overdue', { n: -d }) : d === 0 ? t('today') : t('in {n} days', { n: d })})
                           </span>
                         </div>
                       </div>
                       <div className="w-24 text-right text-sm font-semibold tabular-nums">{money(p.amount)}</div>
                       <div className="flex gap-1">
-                        <IconButton icon={MessageCircle} title="WhatsApp this payment" onClick={() => setWa({ clientId: g.client.id, payment: p })} />
-                        <Button size="sm" icon={CheckCircle2} onClick={() => setPaying(p)}>Receive</Button>
+                        <IconButton icon={MessageCircle} title={t('WhatsApp this payment')} onClick={() => setWa({ clientId: g.client.id, payment: p })} />
+                        <Button size="sm" icon={CheckCircle2} onClick={() => setPaying(p)}>{t('Receive')}</Button>
                       </div>
                     </li>
                   )

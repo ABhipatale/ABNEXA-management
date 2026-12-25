@@ -19,6 +19,9 @@ class SummaryService
             return $sent;
         }
 
+        if ($settings->daily_enabled && ($daily = $this->stats->dailySummary()) && $this->send($daily, 'daily_summary', $settings)) {
+            $sent[] = 'daily';
+        }
         if ($settings->weekly_enabled && now()->isMonday() && $this->send($this->stats->weeklySummary(), 'weekly_summary', $settings)) {
             $sent[] = 'weekly';
         }

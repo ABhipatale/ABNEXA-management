@@ -79,6 +79,9 @@ class BillingService
         if ($s->payments()->where('status', 'pending')->exists()) {
             return null;
         }
+        if ($s->hasMilestones()) {
+            return $s->payments()->where('status', '!=', 'cancelled')->exists() ? null : $this->createMilestonePayments($s);
+        }
         if (! $s->isRecurring() && $s->payments()->where('status', 'paid')->exists()) {
             return null;
         }
@@ -93,12 +96,38 @@ class BillingService
         return $this->createPayment($s, $due);
     }
 
+    /**
+     * Project instalments: one pending payment per milestone (e.g. Advance 40%, Delivery 40%, Go-live 20%).
+     * Returns the first one.
+     */
+    public function createMilestonePayments(Subscription $s): ?Payment
+    {
+        $first = null;
+        foreach ($s->milestones as $m) {
+            $p = Payment::create([
+                'subscription_id' => $s->id,
+                'client_id' => $s->client_id,
+                'amount' => round((float) $m['amount'], 2),
+                'due_date' => $m['due_date'],
+                'period_label' => $m['label'],
+                'status' => 'pending',
+            ]);
+            $this->reminders->schedule($p);
+            if (! $first || $p->due_date->lt($first->due_date)) {
+                $first = $p;
+            }
+        }
+        $s->update(['next_due_date' => $first?->due_date?->toDateString()]);
+
+        return $first;
+    }
+
     /** Sync a pending payment's amount/date after the subscription was edited. */
     public function syncPendingPayment(Subscription $s): void
     {
         $pending = $s->payments()->where('status', 'pending')->orderBy('due_date')->first();
         // A balance row carries what is still owed after a part-payment: never reset it to the plan amount.
-        if (! $pending || ! $s->next_due_date || $pending->balance_of_id) {
+        if (! $pending || ! $s->next_due_date || $pending->balance_of_id || $s->hasMilestones()) {
             return;
         }
 
@@ -198,7 +227,7 @@ class BillingService
             $this->reminders->completeFor($balance);
             $balance->delete();
             $sub = $balance->subscription()->first();
-            if ($sub && ! $sub->payments()->where('status', 'pending')->exists()) {
+            if ($sub && (! $sub->isRecurring() || ! $sub->payments()->where('status', 'pending')->exists())) {
                 $this->advanceCycle($balance, $sub);
             }
         });
@@ -207,7 +236,15 @@ class BillingService
     /** The cycle for $payment's due date is settled: set the next due date and create its payment. */
     private function advanceCycle(Payment $payment, Subscription $sub): void
     {
-        $next = $sub->isRecurring() ? $this->nextDueDate($sub, $payment->due_date) : null;
+        if (! $sub->isRecurring()) {
+            // One-time job: done once nothing is left to pay (instalments may still be open).
+            $open = $sub->payments()->where('status', 'pending')->min('due_date');
+            $sub->update(['next_due_date' => $open, 'status' => $open ? $sub->status : 'completed']);
+
+            return;
+        }
+
+        $next = $this->nextDueDate($sub, $payment->due_date);
 
         if ($next && (! $sub->end_date || $next->lte($sub->end_date))) {
             $sub->update(['next_due_date' => $next->toDateString()]);

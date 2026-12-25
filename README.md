@@ -58,6 +58,14 @@ Then **Settings → Send test message**. Note: SMS to Indian numbers generally n
 - **Share PDF + message** (phone): shares both at once; pick WhatsApp, then the customer.
 - **Open chat**: opens the customer's chat with the message filled in and downloads the PDF to attach.
 
+## Daily use
+- **New work** (green button, top left): client (pick or add) + service (pick or add) + price + billing in one form. Website / app projects can be split into instalments (default 40% advance, 40% delivery, 20% go-live); each instalment is its own payment.
+- **Dues**: who owes what, client by client, with totals by service type (set the type on each service: Website, Hosting & Domain…). Receive / WhatsApp / Call from each row.
+- **Client → Ledger**: passbook view (bills, payments received, running balance); it is also page 2 of the WhatsApp PDF.
+- **Hosting & Domains**: domain, provider, renewal date, what you charge vs your cost, yearly profit.
+- **Daily follow-up SMS**: every morning after your notification time, the list of who to call (Settings → toggle).
+- **Language**: EN / मराठी switch at the bottom of the menu or in Settings. WhatsApp messages can be sent in either language; PDFs are always English.
+
 ## How billing works
 - **Products & Services** = your catalogue. **Subscriptions** = a service assigned to a client with amount, frequency (monthly/quarterly/yearly/one-time/custom), next due date, end date, status.
 - Creating a subscription generates its first pending payment. Payments are **never auto-marked paid**: you confirm with method (online/offline), mode (cash/UPI/bank/other), date and amount. That creates a receipt (`ABX-YYYY-00001`), stops reminders, and generates the next payment from the *previous due date* (so the 15th stays the 15th; 31st clamps to month end).
@@ -65,7 +73,7 @@ Then **Settings → Send test message**. Note: SMS to Indian numbers generally n
 - Clients/subscriptions with confirmed payments can't be deleted (to protect revenue history) — mark inactive/cancelled.
 
 ## Tables
-`users, clients, services, subscriptions, payments, payment_reminders, reminder_logs, service_activities, notification_settings, notification_logs` (+ Sanctum tokens). Migrations in `backend/database/migrations`.
+`users, clients, services, subscriptions (incl. milestones, domain, provider, cost_price), payments (incl. is_partial, balance_of_id), payment_reminders, reminder_logs, service_activities, notification_settings, notification_logs` (+ Sanctum tokens). Migrations in `backend/database/migrations`.
 
 ## API (all under /api, Bearer token)
-`POST auth/login` · `GET dashboard` · `clients` · `services` · `subscriptions` (CRUD) · `payments` (list/edit/delete, `POST payments/{id}/pay`, `/remind`, `GET /receipt`) · `activities` · `notifications`, `notifications/history`, `PATCH reminders/{id}`, `POST reminders/{id}/resend` · `reports/{daily|weekly|monthly|yearly|client|service|method|pending}` · `settings`.
+`POST auth/login` · `GET dashboard` · `GET dues` · `POST work` · `clients` · `services` · `subscriptions` (CRUD, `?hosting=1`) · `payments` (list/edit/delete, `POST payments/{id}/pay`, `/remind`, `GET /receipt`) · `activities` · `notifications`, `notifications/history`, `PATCH reminders/{id}`, `POST reminders/{id}/resend` · `reports/{daily|weekly|monthly|yearly|client|service|method|pending}` · `settings`.

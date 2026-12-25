@@ -23,6 +23,7 @@ class SettingsController extends Controller
             'owner_mobile' => ['required', 'string', 'max:20', 'regex:/^[0-9+\-\s]{7,20}$/'],
             'notify_time' => ['required', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
             'reminders_enabled' => 'boolean',
+            'daily_enabled' => 'boolean',
             'weekly_enabled' => 'boolean',
             'monthly_enabled' => 'boolean',
             'short_offsets' => 'required|array|min:1',
@@ -54,11 +55,17 @@ class SettingsController extends Controller
 
     public function sendSummary(Request $request, StatsService $stats, SummaryService $summaries)
     {
-        $type = $request->validate(['type' => 'required|in:weekly,monthly'])['type'];
+        $type = $request->validate(['type' => 'required|in:daily,weekly,monthly'])['type'];
         $s = NotificationSetting::current();
         abort_unless($s->owner_mobile, 422, 'Save your mobile number first.');
 
-        $ok = $summaries->send($type === 'weekly' ? $stats->weeklySummary() : $stats->monthlySummary(), "{$type}_summary", $s, true);
+        $summary = match ($type) {
+            'daily' => $stats->dailySummary(),
+            'weekly' => $stats->weeklySummary(),
+            default => $stats->monthlySummary(),
+        };
+        abort_unless($summary, 422, 'Nothing to follow up today: no overdue or due-today payments.');
+        $ok = $summaries->send($summary, "{$type}_summary", $s, true);
 
         return ['sent' => $ok];
     }

@@ -6,6 +6,7 @@ import { useDebounced, useFetch } from '../lib/hooks'
 import { fmtDate, money } from '../lib/format'
 import { Badge, Button, Card, ConfirmModal, Empty, ErrorBox, FilterSelect, IconButton, PageHeader, SearchInput, Spinner, Table, Td, Th, useToast } from '../components/ui'
 import { ClientModal } from '../components/forms'
+import { t } from '../lib/i18n'
 
 export default function Clients() {
   const [params, setParams] = useSearchParams()
@@ -26,31 +27,31 @@ export default function Clients() {
 
   return (
     <>
-      <PageHeader title="Clients" subtitle="Everyone you provide services to." actions={<Button icon={Plus} onClick={() => setModal({})}>Add client</Button>} />
+      <PageHeader title={t('Clients')} subtitle={t('Everyone you provide services to.')} actions={<Button icon={Plus} onClick={() => setModal({})}>{t('Add client')}</Button>} />
       <Card>
         <div className="flex flex-wrap gap-2 p-4">
-          <SearchInput placeholder="Search name, business, mobile…" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <SearchInput placeholder={t('Search name, business, mobile…')} value={search} onChange={(e) => setSearch(e.target.value)} />
           <FilterSelect value={active} onChange={(e) => setActive(e.target.value)}>
-            <option value="">All clients</option>
-            <option value="1">Active</option>
-            <option value="0">Inactive</option>
+            <option value="">{t('All clients')}</option>
+            <option value="1">{t('Active')}</option>
+            <option value="0">{t('Inactive')}</option>
           </FilterSelect>
           <FilterSelect value={dues} onChange={(e) => setDues(e.target.value)}>
-            <option value="">Any payment status</option>
-            <option value="pending">With dues</option>
-            <option value="overdue">With overdue</option>
+            <option value="">{t('Any payment status')}</option>
+            <option value="pending">{t('With dues')}</option>
+            <option value="overdue">{t('With overdue')}</option>
           </FilterSelect>
           <FilterSelect value={category} onChange={(e) => setCategory(e.target.value)}>
-            <option value="">All categories</option>
+            <option value="">{t('All categories')}</option>
             {['Retail', 'Hospitality', 'Healthcare', 'Distribution', 'Dairy', 'Education', 'Services', 'Other'].map((c) => <option key={c}>{c}</option>)}
           </FilterSelect>
         </div>
         {loading && !data ? <Spinner /> : error ? <ErrorBox error={error} onRetry={reload} /> : data.length === 0 ? (
-          <Empty icon={Users} title="No clients found" hint="Add your first client to start tracking services and payments." action={<Button icon={Plus} onClick={() => setModal({})}>Add client</Button>} />
+          <Empty icon={Users} title={t('No clients found')} hint="Add your first client to start tracking services and payments." action={<Button icon={Plus} onClick={() => setModal({})}>Add client</Button>} />
         ) : (
           <Table>
             <thead className="border-y border-slate-100 bg-slate-50/60">
-              <tr><Th>Client</Th><Th>Contact</Th><Th>Category</Th><Th className="text-right">Services</Th><Th>First payment</Th><Th className="text-right">Revenue</Th><Th className="text-right">Remaining</Th><Th className="text-right">Overdue</Th><Th>Status</Th><Th /></tr>
+              <tr><Th>{t('Client')}</Th><Th>{t('Contact')}</Th><Th>{t('Category')}</Th><Th className="text-right">{t('Services')}</Th><Th>{t('First payment')}</Th><Th className="text-right">{t('Revenue')}</Th><Th className="text-right">{t('Remaining')}</Th><Th className="text-right">{t('Overdue')}</Th><Th>{t('Status')}</Th><Th /></tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {(dues ? [...data].sort((a, b) => Number(b.overdue_amount || 0) - Number(a.overdue_amount || 0) || Number(b.pending_amount || 0) - Number(a.pending_amount || 0)) : data).map((c) => (
@@ -69,7 +70,7 @@ export default function Clients() {
                   <Td className="text-right font-medium tabular-nums">{money(c.revenue)}</Td>
                   <Td className={`text-right tabular-nums ${Number(c.pending_amount) > 0 ? 'text-amber-700' : 'text-slate-400'}`}>{money(c.pending_amount)}</Td>
                   <Td className={`text-right tabular-nums ${Number(c.overdue_amount) > 0 ? 'font-medium text-red-600' : 'text-slate-400'}`}>{money(c.overdue_amount)}</Td>
-                  <Td><Badge tone={c.is_active ? 'green' : 'slate'}>{c.is_active ? 'Active' : 'Inactive'}</Badge></Td>
+                  <Td><Badge tone={c.is_active ? 'green' : 'slate'}>{t(c.is_active ? 'Active' : 'Inactive')}</Badge></Td>
                   <Td className="text-right" onClick={(e) => e.stopPropagation()}>
                     <IconButton icon={Pencil} title="Edit" onClick={() => setModal({ client: c })} />
                     <IconButton icon={Trash2} title="Delete" onClick={() => setDeleting(c)} />

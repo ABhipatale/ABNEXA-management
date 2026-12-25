@@ -10,7 +10,7 @@ import ClientProfile from './pages/ClientProfile'
 import Services from './pages/Services'
 import Subscriptions from './pages/Subscriptions'
 import Payments from './pages/Payments'
-import Renewals from './pages/Renewals'
+import Hosting from './pages/Hosting'
 import WorkHistory from './pages/WorkHistory'
 import Notifications from './pages/Notifications'
 import Reports from './pages/Reports'
@@ -31,7 +31,8 @@ export default function App() {
         <Route path="services" element={<Services />} />
         <Route path="subscriptions" element={<Subscriptions />} />
         <Route path="payments" element={<Payments />} />
-        <Route path="renewals" element={<Renewals />} />
+        <Route path="renewals" element={<Navigate to="/dues" replace />} />
+        <Route path="hosting" element={<Hosting />} />
         <Route path="work-history" element={<WorkHistory />} />
         <Route path="notifications" element={<Notifications />} />
         <Route path="reports" element={<Reports />} />

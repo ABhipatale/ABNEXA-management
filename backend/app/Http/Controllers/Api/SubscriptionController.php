@@ -26,6 +26,13 @@ class SubscriptionController extends Controller
             $q->where(fn ($w) => $w->where('title', 'like', "%$s%")
                 ->orWhereHas('client', fn ($c) => $c->where('name', 'like', "%$s%")->orWhere('business_name', 'like', "%$s%")));
         }
+        if ($request->boolean('hosting')) {
+            // Hosting / domain renewals: anything with a domain, or a service typed as hosting/domain.
+            $q->with('service:id,name,category')->where('status', '!=', 'cancelled')
+                ->where(fn ($w) => $w->whereNotNull('domain')->where('domain', '!=', '')
+                    ->orWhereHas('service', fn ($sv) => $sv->where('category', 'like', '%host%')->orWhere('category', 'like', '%domain%')
+                        ->orWhere('name', 'like', '%host%')->orWhere('name', 'like', '%domain%')));
+        }
         if ($request->boolean('expiring')) {
             $q->where('status', 'active')->whereNotNull('end_date')
                 ->whereBetween('end_date', [today()->toDateString(), today()->addDays(90)->toDateString()]);
@@ -51,7 +58,17 @@ class SubscriptionController extends Controller
 
     public function update(Request $request, Subscription $subscription)
     {
-        $data = $this->prepare($this->validated($request), $subscription);
+        $input = $this->validated($request);
+        if (! array_key_exists('milestones', $input)) {
+            $input['milestones'] = $subscription->milestones; // not sent: keep the existing instalment plan
+        }
+        $data = $this->prepare($input, $subscription);
+        $milestonesChanged = json_encode($data['milestones'] ?? null) !== json_encode($subscription->milestones);
+        if ($milestonesChanged) {
+            abort_if($subscription->payments()->where('status', 'paid')->exists(), 422,
+                'Instalments cannot be changed after a payment was received. Edit the pending payments instead.');
+            $subscription->payments()->where('status', 'pending')->delete(); // regenerated from the new plan below
+        }
         $subscription->update($data);
         $this->applyStatusSideEffects($subscription->fresh());
 
@@ -97,6 +114,15 @@ class SubscriptionController extends Controller
         if ($d['billing_frequency'] !== 'custom') {
             $d['custom_interval_days'] = null;
         }
+        if ($d['billing_frequency'] !== 'one_time' || empty($d['milestones'])) {
+            $d['milestones'] = null;
+        } else {
+            $d['milestones'] = collect($d['milestones'])->map(fn ($m) => [
+                'label' => trim($m['label']), 'amount' => round((float) $m['amount'], 2), 'due_date' => date('Y-m-d', strtotime($m['due_date'])),
+            ])->sortBy('due_date')->values()->all();
+            $d['amount'] = round(collect($d['milestones'])->sum('amount'), 2); // the project total
+            $d['next_due_date'] = $d['milestones'][0]['due_date'];
+        }
         $due = $d['next_due_date'] ?? $d['start_date'];
         $d['next_due_date'] = $due;
         $d['anchor_day'] = (int) date('j', strtotime($due));
@@ -120,6 +146,13 @@ class SubscriptionController extends Controller
             'status' => 'required|in:active,paused,expired,cancelled,completed',
             'payment_method_pref' => 'required|in:online,offline',
             'notes' => 'nullable|string|max:3000',
+            'milestones' => 'nullable|array|max:12',
+            'milestones.*.label' => 'required|string|max:80',
+            'milestones.*.amount' => 'required|numeric|min:0.01|max:99999999',
+            'milestones.*.due_date' => 'required|date',
+            'domain' => 'nullable|string|max:190',
+            'provider' => 'nullable|string|max:120',
+            'cost_price' => 'nullable|numeric|min:0|max:99999999',
         ]);
     }
 }

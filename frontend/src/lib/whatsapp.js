@@ -1,4 +1,6 @@
 import { clientName, fmtDate, freqLabel, money, todayISO } from './format'
+import { withLang } from './i18n'
+import { buildLedger } from './ledger'
 
 /**
  * Simple customer WhatsApp: the message and PDF statement are built here, then sent from the
@@ -28,34 +30,54 @@ export function buildStatement({ client, payments, payment }) {
     paid: sum(paid),
     remaining: sum(pending),
     overdue: sum(pending.filter(isOverdue)),
+    ledger: payment ? null : buildLedger(payments),
   }
 }
 
-export function buildMessage(st, issuer) {
+// Message wording in both languages (independent of the app's language: pick per customer).
+const MSG = {
+  en: {
+    hello: (n) => `Hello ${n},`,
+    forPayment: (title, period) => `Payment details for *${title}* (${period}):`,
+    statement: (biz, date) => `Here is your payment statement from *${biz}* as of ${date}:`,
+    total: 'Total amount', paid: 'Paid amount', remaining: 'Remaining amount', overdue: 'Overdue',
+    pendingOne: 'Pending:', pendingAll: 'Pending payments:', due: 'due', overdueTag: ' (overdue)',
+    more: (n) => `…and ${n} more (see the PDF)`, service: 'Service', yourService: 'your service',
+    ask: 'Kindly clear the remaining amount at the earliest.', clear: 'All payments are clear. Thank you!',
+    pdf: 'The statement PDF is attached.', thanks: 'Thank you,',
+  },
+  mr: {
+    hello: (n) => `नमस्कार ${n},`,
+    forPayment: (title, period) => `*${title}* (${period}) पेमेंटचा तपशील:`,
+    statement: (biz, date) => `*${biz}* कडून तुमचा ${date} पर्यंतचा पेमेंट हिशोब:`,
+    total: 'एकूण रक्कम', paid: 'भरलेली रक्कम', remaining: 'बाकी रक्कम', overdue: 'थकीत',
+    pendingOne: 'बाकी:', pendingAll: 'बाकी पेमेंट:', due: 'देय', overdueTag: ' (थकीत)',
+    more: (n) => `…आणखी ${n} (PDF मध्ये बघा)`, service: 'सर्व्हिस', yourService: 'तुमची सर्व्हिस',
+    ask: 'कृपया बाकी रक्कम लवकरात लवकर भरावी.', clear: 'सगळे पेमेंट पूर्ण झाले आहेत. धन्यवाद!',
+    pdf: 'हिशोबाची PDF सोबत जोडली आहे.', thanks: 'धन्यवाद,',
+  },
+}
+
+export function buildMessage(st, issuer, lang = 'en') {
+  const m = MSG[lang] || MSG.en
   const name = st.client.name || clientName(st.client)
-  const lines = [`Hello ${name},`, '']
+  const lines = [m.hello(name), '']
   if (st.payment) {
     const p = st.payment
-    lines.push(`Payment details for *${p.subscription?.title || 'your service'}* (${p.period_label || fmtDate(p.due_date)}):`, '')
+    lines.push(m.forPayment(p.subscription?.title || m.yourService, p.period_label || fmtDate(p.due_date)), '')
   } else {
-    lines.push(`Here is your payment statement from *${issuer.name}* as of ${fmtDate(todayISO())}:`, '')
+    lines.push(m.statement(issuer.name, fmtDate(todayISO())), '')
   }
-  lines.push(
-    `Total amount: *${money(st.total)}*`,
-    `Paid amount: *${money(st.paid)}*`,
-    `Remaining amount: *${money(st.remaining)}*`,
-  )
-  if (st.overdue > 0) lines.push(`Overdue: *${money(st.overdue)}*`)
+  lines.push(`${m.total}: *${money(st.total)}*`, `${m.paid}: *${money(st.paid)}*`, `${m.remaining}: *${money(st.remaining)}*`)
+  if (st.overdue > 0) lines.push(`${m.overdue}: *${money(st.overdue)}*`)
   if (st.pending.length) {
-    lines.push('', st.payment ? 'Pending:' : 'Pending payments:')
+    lines.push('', st.payment ? m.pendingOne : m.pendingAll)
     st.pending.slice(0, 10).forEach((p) => {
-      lines.push(`• ${p.subscription?.title || 'Service'}: ${money(p.amount)}, due ${fmtDate(p.due_date)}${isOverdue(p) ? ' (overdue)' : ''}`)
+      lines.push(`• ${p.subscription?.title || m.service}: ${money(p.amount)}, ${m.due} ${fmtDate(p.due_date)}${isOverdue(p) ? m.overdueTag : ''}`)
     })
-    if (st.pending.length > 10) lines.push(`…and ${st.pending.length - 10} more (see the PDF)`)
+    if (st.pending.length > 10) lines.push(m.more(st.pending.length - 10))
   }
-  lines.push('')
-  lines.push(st.remaining > 0 ? 'Kindly clear the remaining amount at the earliest.' : 'All payments are clear. Thank you!')
-  lines.push('The statement PDF is attached.', '', 'Thank you,', issuer.name, issuer.whatsapp ? `WhatsApp: ${issuer.whatsapp}` : '')
+  lines.push('', st.remaining > 0 ? m.ask : m.clear, m.pdf, '', m.thanks, issuer.name, issuer.whatsapp ? `WhatsApp: ${issuer.whatsapp}` : '')
   return lines.join('\n').trim()
 }
 
@@ -65,6 +87,11 @@ const rs = (v) => `Rs. ${new Intl.NumberFormat('en-IN', { minimumFractionDigits:
 /** Builds the PDF statement. The PDF library is loaded on first use to keep the app bundle small. */
 export async function buildPdf(st, issuer) {
   const [{ jsPDF }, { default: autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')])
+  // Always English: the PDF's built-in font cannot draw Marathi (Devanagari) letters.
+  return withLang('en', () => renderPdf(jsPDF, autoTable, st, issuer))
+}
+
+function renderPdf(jsPDF, autoTable, st, issuer) {
   const doc = new jsPDF({ unit: 'pt', format: 'a4' })
   const W = doc.internal.pageSize.getWidth()
   const c = st.client
@@ -120,7 +147,38 @@ export async function buildPdf(st, issuer) {
     },
   })
 
-  const y = doc.lastAutoTable.finalY + 30
+  if (st.ledger && st.ledger.entries.length) {
+    const L = st.ledger
+    let y0 = doc.lastAutoTable.finalY + 36
+    if (y0 > doc.internal.pageSize.getHeight() - 160) { doc.addPage(); y0 = 50 }
+    doc.setFont('helvetica', 'bold').setFontSize(12).setTextColor(0).text('Account ledger', 40, y0)
+    doc.setFont('helvetica', 'normal').setFontSize(8.5).setTextColor(100)
+      .text(`Total billed ${rs(L.totalBilled)}   |   Total received ${rs(L.totalReceived)}   |   Balance due today ${rs(L.balance)}`, 40, y0 + 14)
+    autoTable(doc, {
+      startY: y0 + 24,
+      head: [['Date', 'Particulars', 'Bill', 'Received', 'Balance']],
+      body: L.entries.map((e) => [
+        fmtDate(e.date),
+        e.kind === 'bill'
+          ? `${e.title}${e.period ? ` - ${e.period}` : ''}`
+          : `Payment received${e.receipt ? ` (${e.receipt})` : ''}${e.mode ? `, ${e.mode === 'upi' ? 'UPI' : e.mode.replace('_', ' ')}` : ''}`,
+        e.kind === 'bill' ? rs(e.amount) : '',
+        e.kind === 'payment' ? rs(e.amount) : '',
+        rs(e.balance),
+      ]),
+      styles: { fontSize: 8.5, cellPadding: 5 },
+      headStyles: { fillColor: [15, 23, 42], textColor: 255 },
+      columnStyles: { 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right', fontStyle: 'bold' } },
+      margin: { left: 40, right: 40 },
+    })
+    if (L.upcoming.length) {
+      doc.setFontSize(8.5).setTextColor(100).text(
+        `Upcoming, not yet due: ${L.upcoming.map((b) => `${b.title} ${rs(b.amount)} on ${fmtDate(b.due_date)}`).join('; ')}`,
+        40, doc.lastAutoTable.finalY + 16, { maxWidth: W - 80 })
+    }
+  }
+
+  const y = doc.lastAutoTable.finalY + 40
   doc.setFontSize(9).setTextColor(120).text('Thank you for your business.', W / 2, y, { align: 'center' })
   return doc
 }

@@ -216,6 +216,45 @@ class StatsService
 
     // Owner summaries ----------------------------------------------------------------
 
+    /**
+     * Morning follow-up list: who to call today (most overdue first), what falls due today and this week.
+     * Null when there is nothing to chase.
+     *
+     * @return array{key:string,title:string,message:string}|null
+     */
+    public function dailySummary(?Carbon $now = null): ?array
+    {
+        $now ??= now();
+        $today = $now->copy()->startOfDay();
+        $open = Payment::pending()->with('client:id,name,business_name,mobile')->get();
+        $overdue = $open->filter(fn ($p) => $p->due_date->lt($today));
+        $dueToday = $open->filter(fn ($p) => $p->due_date->isSameDay($today));
+        $week = $open->filter(fn ($p) => $p->due_date->gt($today) && $p->due_date->lte($today->copy()->addDays(7)));
+        if ($overdue->isEmpty() && $dueToday->isEmpty()) {
+            return null;
+        }
+
+        $lines = ["Abnexa - today's follow-ups ({$today->format('d M')})"];
+        $callList = $overdue->concat($dueToday)->groupBy('client_id')->map(fn ($g) => [
+            'name' => $g->first()->client->display_name,
+            'mobile' => $g->first()->client->mobile,
+            'amount' => (float) $g->sum('amount'),
+            'days' => (int) $g->max(fn ($p) => $p->due_date->diffInDays($today, false)),
+        ])->sortByDesc('days')->values();
+        $lines[] = 'Call today:';
+        foreach ($callList->take(5) as $i => $c) {
+            $when = $c['days'] > 0 ? "{$c['days']}d overdue" : 'due today';
+            $lines[] = ($i + 1).". {$c['name']} {$this->inr($c['amount'])} ({$when}) {$c['mobile']}";
+        }
+        if ($callList->count() > 5) {
+            $lines[] = '+'.($callList->count() - 5).' more in the Dues page';
+        }
+        $lines[] = 'Total overdue: '.$this->inr((float) $overdue->sum('amount'));
+        $lines[] = 'Due in next 7 days: '.$this->inr((float) $week->sum('amount'));
+
+        return ['key' => 'day-'.$today->format('Y-m-d'), 'title' => 'Daily follow-ups', 'message' => implode("\n", $lines)];
+    }
+
     /** @return array{key:string,title:string,message:string} */
     public function weeklySummary(?Carbon $now = null): array
     {
