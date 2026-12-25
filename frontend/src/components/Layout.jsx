@@ -5,6 +5,7 @@ import { useAuth } from '../auth'
 import { useActions } from '../lib/actions'
 import { useFetch } from '../lib/hooks'
 import { NAV } from '../lib/nav'
+import { getLang, setLang, t as tr } from '../lib/i18n'
 import { Button, Drawer, IconButton, cx } from './ui'
 import { MenuList } from './layers'
 
@@ -23,7 +24,7 @@ function NavList({ onNavigate, unread }) {
       className={({ isActive }) => cx('flex h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium transition',
         isActive ? 'bg-brand-50 text-brand-600' : 'text-slate-700 hover:bg-slate-100 active:bg-slate-200')}>
       <Icon className="size-[18px]" />
-      <span className="flex-1">{label}</span>
+      <span className="flex-1">{tr(label)}</span>
       {to === '/notifications' && unread > 0 && <span className="text-xs font-semibold tabular-nums text-brand">{unread}</span>}
     </NavLink>
   )
@@ -38,11 +39,13 @@ function NavList({ onNavigate, unread }) {
 function Account() {
   const { user, logout } = useAuth()
   return (
-    <div className="flex items-center gap-2 border-t border-slate-200 px-4 py-3">
+    <div className="flex items-center gap-1 border-t border-slate-200 px-4 py-3">
       <div className="min-w-0 flex-1">
         <div className="truncate text-sm font-medium text-slate-900">{user.name}</div>
         <div className="truncate text-xs text-slate-500">{user.email}</div>
       </div>
+      <Button size="sm" variant="ghost" className="min-w-0 px-2" lang={getLang() === 'mr' ? 'en' : 'mr'} title={getLang() === 'mr' ? 'Use the app in English' : 'ॲप मराठीत वापरा'}
+        onClick={() => setLang(getLang() === 'mr' ? 'en' : 'mr')}>{getLang() === 'mr' ? 'English' : 'मराठी'}</Button>
       <IconButton icon={LogOut} title="Sign out" onClick={logout} />
     </div>
   )
@@ -53,8 +56,8 @@ function AddMenu({ children }) {
   const { open } = useActions()
   const [rect, setRect] = useState(null)
   const items = [
-    ['Receive payment', 'receive'], ['Add expense', 'expense'], ['Add udhari', 'udhari'], ['Add client', 'client'],
-    ['Bill a client once', 'bill'], ['Add service for a client', 'subscription'], ['Add other income', 'income'], ['Log work', 'work'],
+    ['Receive payment', 'receive'], ['Add expense', 'expense'], ['Add udhari', 'udhari'], ['New work', 'newWork'],
+    ['Bill a client once', 'bill'], ['Add client', 'client'], ['Add other income', 'income'], ['Log work', 'work'],
   ].map(([label, name]) => ({ label, onClick: () => open(name) }))
   return (
     <>
@@ -84,7 +87,7 @@ export default function Layout() {
       </aside>
 
       {drawer && (
-        <Drawer title="Menu" onClose={() => setDrawer(false)}>
+        <Drawer title={tr('Menu')} onClose={() => setDrawer(false)}>
           <div className="flex min-h-full flex-col">
             <NavList unread={unread} onNavigate={() => setDrawer(false)} />
             <Account />
@@ -94,14 +97,14 @@ export default function Layout() {
 
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white">
         <div className="flex h-14 items-center gap-2 px-4 lg:px-8">
-          <div className="text-base font-semibold text-slate-900 lg:hidden">{current?.label || 'Abnexa'}</div>
+          <div className="text-base font-semibold text-slate-900 lg:hidden">{current ? tr(current.label) : 'Abnexa'}</div>
           <button type="button" onClick={() => open('search')}
             className="hidden h-10 w-full max-w-md items-center gap-2.5 rounded-lg border border-slate-300 bg-white px-3 text-left text-sm text-slate-500 transition hover:border-slate-400 hover:bg-slate-50 lg:flex">
-            <Search className="size-4" /><span className="flex-1">Search clients, bills, udhari…</span><kbd className="font-sans text-xs text-slate-400">{/Mac|iP/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</kbd>
+            <Search className="size-4" /><span className="flex-1">{tr('Search clients, bills, udhari…')}</span><kbd className="font-sans text-xs text-slate-400">{/Mac|iP/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</kbd>
           </button>
           <div className="ml-auto flex items-center gap-1">
             <IconButton className="lg:hidden" icon={Search} title="Search" onClick={() => open('search')} />
-            <NavLink to="/notifications" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'} title="Notifications" className="relative grid size-9 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900">
+            <NavLink to="/notifications" aria-label={unread ? tr('Notifications, {n} unread', { n: unread }) : tr('Notifications')} title={tr('Notifications')} className="relative grid size-9 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900">
               <Bell className="size-[18px]" />
               {unread > 0 && <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-red-600 ring-2 ring-white" />}
             </NavLink>
@@ -118,11 +121,11 @@ export default function Layout() {
         {NAV.filter((n) => BOTTOM.includes(n.to)).slice(0, 2).map((n) => <BottomLink key={n.to} {...n} />)}
         <AddMenu>{(show) => (
           <button type="button" onClick={show} aria-haspopup="menu" className="flex h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-brand">
-            <span className="grid h-7 w-11 place-items-center rounded-lg bg-brand text-white"><Plus className="size-5" /></span>Add
+            <span className="grid h-7 w-11 place-items-center rounded-lg bg-brand text-white"><Plus className="size-5" /></span>{tr('Add')}
           </button>
         )}</AddMenu>
         <BottomLink {...NAV.find((n) => n.to === '/dues')} />
-        <button type="button" onClick={() => setDrawer(true)} className="flex h-14 flex-col items-center justify-center gap-1 text-[11px] text-slate-600 active:bg-slate-100"><MenuIcon className="size-5" />More</button>
+        <button type="button" onClick={() => setDrawer(true)} className="flex h-14 flex-col items-center justify-center gap-1 text-[11px] text-slate-600 active:bg-slate-100"><MenuIcon className="size-5" />{tr('More')}</button>
       </nav>
     </div>
   )
@@ -130,6 +133,6 @@ export default function Layout() {
 
 const BottomLink = ({ to, label, icon: Icon, end }) => (
   <NavLink to={to} end={end} className={({ isActive }) => cx('flex h-14 flex-col items-center justify-center gap-1 text-[11px] active:bg-slate-100', isActive ? 'font-semibold text-brand' : 'text-slate-600')}>
-    <Icon className="size-5" />{label}
+    <Icon className="size-5" />{tr(label)}
   </NavLink>
 )

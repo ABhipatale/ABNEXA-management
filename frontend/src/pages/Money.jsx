@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Download } from 'lucide-react'
 import { useActions } from '../lib/actions'
 import { useDebounced, useFetch } from '../lib/hooks'
 import { downloadCSV, fmtDate, modeLabel, money, toISO, todayISO } from '../lib/format'
+import { t as tr, withLang } from '../lib/i18n'
 import { Button, Card, Empty, ErrorBox, Figures, IconButton, PageHeader, SearchInput, Spinner, Tabs } from '../components/ui'
 import { BillList, MoneyList } from '../components/MoneyList'
 
@@ -28,7 +29,7 @@ export default function Money() {
 
   const exportCsv = () => downloadCSV(`cashbook-${toISO(month).slice(0, 7)}.csv`, [
     ['Date', 'Type', 'Name', 'Details', 'Mode', 'In', 'Out'],
-    ...data.rows.map((r) => [r.date, r.kind, r.title, r.detail, modeLabel(r.mode), r.direction === 'in' ? r.amount : '', r.direction === 'out' ? r.amount : '']),
+    ...data.rows.map((r) => [r.date, r.kind, r.title, r.detail, withLang('en', () => modeLabel(r.mode)), r.direction === 'in' ? r.amount : '', r.direction === 'out' ? r.amount : '']),
   ])
 
   return (
@@ -50,10 +51,10 @@ export default function Money() {
 
       {t && (
         <Figures items={[
-          { label: 'Money in', value: money(t.in), tone: 'green', note: t.udhari_got > 0 ? `includes ${money(t.udhari_got)} udhari` : undefined, onClick: () => setTab(tab === 'in' ? '' : 'in'), active: tab === 'in' },
-          { label: 'Money out', value: money(t.out), tone: 'red', note: t.udhari_gave > 0 ? `includes ${money(t.udhari_gave)} udhari` : undefined, onClick: () => setTab(tab === 'out' ? '' : 'out'), active: tab === 'out' },
+          { label: 'Money in', value: money(t.in), tone: 'green', note: t.udhari_got > 0 ? tr('includes {amount} udhari', { amount: money(t.udhari_got) }) : undefined, onClick: () => setTab(tab === 'in' ? '' : 'in'), active: tab === 'in' },
+          { label: 'Money out', value: money(t.out), tone: 'red', note: t.udhari_gave > 0 ? tr('includes {amount} udhari', { amount: money(t.udhari_gave) }) : undefined, onClick: () => setTab(tab === 'out' ? '' : 'out'), active: tab === 'out' },
           { label: t.profit < 0 ? 'Loss' : 'Profit', value: money(Math.abs(t.profit)), note: 'without udhari', tone: t.profit < 0 ? 'red' : undefined },
-          { label: 'Balance now', value: data.balance ? money(data.balance.total) : 'Not set', note: data.balance ? `cash ${money(data.balance.cash)}` : 'tap to enter it', onClick: () => open('balance', { balance: data.balance }) },
+          { label: 'Balance now', value: data.balance ? money(data.balance.total) : tr('Not set'), note: data.balance ? tr('cash {amount}', { amount: money(data.balance.cash) }) : 'tap to enter it', onClick: () => open('balance', { balance: data.balance }) },
         ]} />
       )}
 
@@ -68,7 +69,7 @@ export default function Money() {
           <>
             <div className="px-4 py-3 sm:px-5"><SearchInput placeholder="Search this month" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
             {error ? <ErrorBox error={error} onRetry={reload} /> : loading && !data ? <Spinner /> : data.rows.length ? <MoneyList rows={data.rows} grouped />
-              : <Empty title={q ? `Nothing found for "${q}"` : isNow || toISO(month) > todayISO() ? EMPTY[tab] : EMPTY[tab].replace('this', 'that')} />}
+              : <Empty title={q ? tr('Nothing found for "{text}"', { text: q }) : isNow || toISO(month) > todayISO() ? EMPTY[tab] : EMPTY[tab].replace('this', 'that')} />}
           </>
         )}
       </Card>

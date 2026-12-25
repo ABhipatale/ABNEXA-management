@@ -69,7 +69,9 @@ class PaymentController extends Controller
         if ($dateChanged) {
             $this->reminders->schedule($payment);
             // The plan's next due date follows its newest bill only, not an older one being postponed.
-            if ($this->billing->newestCycle($payment->subscription)?->is($payment)) {
+            if ($payment->subscription->hasMilestones()) {
+                $this->billing->followOpenBill($payment->subscription);
+            } elseif ($this->billing->newestCycle($payment->subscription)?->is($payment)) {
                 $payment->subscription->update(['next_due_date' => $data['due_date']]);
             }
         }
@@ -105,7 +107,7 @@ class PaymentController extends Controller
 
         // Part-payments: show what has been paid so far for this due date and what is still owed.
         $cycle = Payment::where('subscription_id', $payment->subscription_id)
-            ->whereDate('due_date', $payment->due_date)->where('status', '!=', 'cancelled')->get();
+            ->whereDate('due_date', $payment->due_date)->where('period_label', $payment->period_label)->where('status', '!=', 'cancelled')->get();
         $installments = $cycle->where('status', 'paid')->count();
 
         return [

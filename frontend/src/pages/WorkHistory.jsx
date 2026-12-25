@@ -3,6 +3,7 @@ import { Wrench } from 'lucide-react'
 import { useActions } from '../lib/actions'
 import { useDebounced, useFetch } from '../lib/hooks'
 import { clientName } from '../lib/format'
+import { t as tr } from '../lib/i18n'
 import { Timeline } from '../components/forms'
 import { Button, Card, Empty, ErrorBox, FilterSelect, PageHeader, SearchInput, Spinner } from '../components/ui'
 
@@ -24,14 +25,14 @@ export default function WorkHistory() {
         <div className="grid grid-cols-2 gap-2 border-b border-slate-200 p-4 sm:flex sm:flex-wrap sm:px-5">
           <SearchInput className="max-sm:col-span-2" placeholder="Search work" value={search} onChange={(e) => setSearch(e.target.value)} />
           <FilterSelect aria-label="Client" className="max-sm:col-span-2" value={client} onChange={(e) => setClient(e.target.value)}>
-            <option value="">All clients</option>
+            <option value="">{tr('All clients')}</option>
             {clients.data?.map((c) => <option key={c.id} value={c.id}>{clientName(c)}</option>)}
           </FilterSelect>
           <FilterSelect aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
-            <option value="">Any status</option><option value="pending">Pending</option><option value="in_progress">In progress</option><option value="completed">Completed</option>
+            <option value="">{tr('Any status')}</option><option value="pending">{tr('Pending')}</option><option value="in_progress">{tr('In progress')}</option><option value="completed">{tr('Completed')}</option>
           </FilterSelect>
           <FilterSelect aria-label="Priority" value={priority} onChange={(e) => setPriority(e.target.value)}>
-            <option value="">Any priority</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option>
+            <option value="">{tr('Any priority')}</option><option value="high">{tr('High')}</option><option value="medium">{tr('Medium')}</option><option value="low">{tr('Low')}</option>
           </FilterSelect>
         </div>
         <div className="p-4 sm:p-5">

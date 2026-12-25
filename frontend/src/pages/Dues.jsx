@@ -3,6 +3,7 @@ import { CheckCircle2, MessageCircle, Phone } from 'lucide-react'
 import { useActions } from '../lib/actions'
 import { useFetch } from '../lib/hooks'
 import { FREQUENCIES, clientName, daysFromToday, money } from '../lib/format'
+import { t as tr, tn } from '../lib/i18n'
 import PaymentList from '../components/PaymentList'
 import { Button, Card, Empty, ErrorBox, Figures, FilterSelect, IconButton, PageHeader, SearchInput, Spinner } from '../components/ui'
 
@@ -63,9 +64,9 @@ export default function Dues() {
       <PageHeader title="Dues" actions={<Button onClick={() => open('bill')}>Bill a client</Button>} />
 
       <Figures items={[
-        { label: 'Clients owe you', value: money(total(all)), note: `${all.length} unpaid`, onClick: () => setShow('all'), active: show === 'all' },
-        { label: 'Late', value: money(total(late)), note: `${late.length} past the due date`, tone: late.length ? 'red' : undefined, onClick: pick('late'), active: show === 'late' },
-        { label: 'Next 7 days', value: money(total(soon)), note: `${soon.length} coming up`, onClick: pick('soon'), active: show === 'soon' },
+        { label: 'Clients owe you', value: money(total(all)), note: tr('{n} unpaid', { n: all.length }), onClick: () => setShow('all'), active: show === 'all' },
+        { label: 'Late', value: money(total(late)), note: tr('{n} past the due date', { n: late.length }), tone: late.length ? 'red' : undefined, onClick: pick('late'), active: show === 'late' },
+        { label: 'Next 7 days', value: money(total(soon)), note: tr('{n} coming up', { n: soon.length }), onClick: pick('soon'), active: show === 'soon' },
       ]} />
 
       {all.length === 0 ? <Card className="mt-4"><Empty icon={CheckCircle2} title="Everyone has paid" /></Card> : (
@@ -73,23 +74,23 @@ export default function Dues() {
           <div className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
             <SearchInput className="max-sm:col-span-2" placeholder="Search client, mobile or service" value={search} onChange={(e) => setSearch(e.target.value)} />
             <FilterSelect aria-label="Service type" value={category} onChange={(e) => setCategory(e.target.value)}>
-              <option value="">All service types</option>
-              {categories.map(([k, v]) => <option key={k} value={k}>{k} ({money(v)})</option>)}
+              <option value="">{tr('All service types')}</option>
+              {categories.map(([k, v]) => <option key={k} value={k}>{tr(k)} ({money(v)})</option>)}
             </FilterSelect>
             <FilterSelect aria-label="Billing" value={frequency} onChange={(e) => setFrequency(e.target.value)}>
-              <option value="">Any billing</option>
-              {FREQUENCIES.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
+              <option value="">{tr('Any billing')}</option>
+              {FREQUENCIES.map((f) => <option key={f.value} value={f.value}>{tr(f.label)}</option>)}
             </FilterSelect>
             <FilterSelect aria-label="Sort" className="max-sm:col-span-2" value={sort} onChange={(e) => setSort(e.target.value)}>
-              <option value="late">Most late first</option>
-              <option value="oldest">Oldest first</option>
-              <option value="amount">Biggest amount first</option>
-              <option value="name">Client name</option>
+              <option value="late">{tr('Most late first')}</option>
+              <option value="oldest">{tr('Oldest first')}</option>
+              <option value="amount">{tr('Biggest amount first')}</option>
+              <option value="name">{tr('Client name')}</option>
             </FilterSelect>
           </div>
           {filtered && (
             <div className="mt-3 flex items-center gap-2 text-sm text-slate-600">
-              <span>{money(clients.reduce((t, g) => t + g.owed, 0))} from {clients.length} client{clients.length === 1 ? '' : 's'}</span>
+              <span>{tn(clients.length, '{amount} from {n} client', '{amount} from {n} clients', { amount: money(clients.reduce((t, g) => t + g.owed, 0)) })}</span>
               <Button variant="ghost" size="sm" onClick={clear}>Clear filters</Button>
             </div>
           )}
@@ -100,12 +101,12 @@ export default function Dues() {
               <Card key={g.client.id} className="overflow-hidden">
                 <div className="flex items-center gap-2 border-b border-slate-200 px-4 py-2.5 sm:px-5">
                   <div className="min-w-0 flex-1">
-                    <button type="button" title="Open client" onClick={() => open('clientPanel', { id: g.client.id })} className="block max-w-full truncate text-left text-[15px] font-semibold text-slate-900 hover:text-brand hover:underline">{clientName(g.client)}</button>
+                    <button type="button" title={tr('Open client')} onClick={() => open('clientPanel', { id: g.client.id })} className="block max-w-full truncate text-left text-[15px] font-semibold text-slate-900 hover:text-brand hover:underline">{clientName(g.client)}</button>
                     <div className="text-[13px] text-slate-600">
-                      Owes <b className="font-semibold tabular-nums text-slate-900">{money(g.owed)}</b>{g.late > 0 && <>, <span className="font-medium tabular-nums text-red-700">{money(g.late)} late</span></>}
+                      {tr('Owes')} <b className="font-semibold tabular-nums text-slate-900">{money(g.owed)}</b>{g.late > 0 && <>, <span className="font-medium tabular-nums text-red-700">{tr('{amount} late', { amount: money(g.late) })}</span></>}
                     </div>
                   </div>
-                  <a href={`tel:${g.client.mobile}`} title="Call" aria-label={`Call ${clientName(g.client)}`} className="grid size-9 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"><Phone className="size-4" /></a>
+                  <a href={`tel:${g.client.mobile}`} title={tr('Call')} aria-label={tr('Call {name}', { name: clientName(g.client) })} className="grid size-9 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"><Phone className="size-4" /></a>
                   <IconButton icon={MessageCircle} title="Send full statement on WhatsApp" onClick={() => open('whatsapp', { clientId: g.client.id })} />
                 </div>
                 <PaymentList payments={g.items} showClient={false} />

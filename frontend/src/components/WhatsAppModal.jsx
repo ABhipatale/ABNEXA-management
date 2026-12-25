@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Download, MessageCircle, Share2 } from 'lucide-react'
 import { useFetch } from '../lib/hooks'
 import { clientName, money } from '../lib/format'
+import { getLang, t as tr } from '../lib/i18n'
 import { buildMessage, buildPdf, buildStatement, canSharePdf, downloadBlob, pdfFileName, waLink, waNumber } from '../lib/whatsapp'
 import { Button, ErrorBox, Modal, Segmented, Spinner, Textarea, useToast } from './ui'
 
@@ -15,6 +16,7 @@ export default function WhatsAppModal({ clientId, payment, onClose }) {
   const { data, error, reload } = useFetch(open ? `/clients/${clientId}` : null, undefined, { live: false })
   const [scope, setScope] = useState('all')
   const [text, setText] = useState('')
+  const [lang, setLang] = useState(getLang())
   const [busy, setBusy] = useState(false)
 
   useEffect(() => { if (open) setScope(payment ? 'payment' : 'all') }, [open, payment])
@@ -24,7 +26,7 @@ export default function WhatsAppModal({ clientId, payment, onClose }) {
     ? buildStatement({ client: data.client, payments: data.payments, payment: scope === 'payment' ? data.payments.find((p) => p.id === payment?.id) || payment : null })
     : null), [ready, data, scope, payment])
 
-  useEffect(() => { if (st) setText(buildMessage(st, data.issuer)) }, [st, data])
+  useEffect(() => { if (st) setText(buildMessage(st, data.issuer, lang)) }, [st, data, lang])
 
   // Build the PDF up front so the share call runs straight from the click (browsers require that).
   const [file, setFile] = useState(null)
@@ -34,7 +36,7 @@ export default function WhatsAppModal({ clientId, payment, onClose }) {
     let live = true
     buildPdf(st, data.issuer)
       .then((doc) => { if (live) setFile(new File([doc.output('blob')], pdfFileName(st), { type: 'application/pdf' })) })
-      .catch((e) => toast(`Could not build the PDF: ${e.message}`, 'error'))
+      .catch((e) => toast(tr('Could not build the PDF: {reason}', { reason: e.message }), 'error'))
     return () => { live = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [st, data])
@@ -50,7 +52,7 @@ export default function WhatsAppModal({ clientId, payment, onClose }) {
       toast('Shared. Pick the customer in WhatsApp and send')
       onClose()
     } catch (e) {
-      if (e.name !== 'AbortError') toast(`Could not share: ${e.message}`, 'error')
+      if (e.name !== 'AbortError') toast(tr('Could not share: {reason}', { reason: e.message }), 'error')
     } finally { setBusy(false) }
   }
 
@@ -66,7 +68,7 @@ export default function WhatsAppModal({ clientId, payment, onClose }) {
         <div className="flex w-full flex-wrap justify-end gap-2">
           <Button variant="secondary" icon={Download} disabled={!file} onClick={() => downloadBlob(file, file.name)}>PDF</Button>
           {shareable && <Button variant="secondary" icon={Share2} loading={busy} onClick={share}>Share PDF + message</Button>}
-          <Button icon={MessageCircle} disabled={!phone || !file} onClick={openChat}>Open chat{phone ? ` (${phone})` : ''}</Button>
+          <Button icon={MessageCircle} disabled={!phone || !file} onClick={openChat}>{phone ? `${tr('Open chat')} (${phone})` : 'Open chat'}</Button>
         </div>
       )}>
       {error ? <ErrorBox error={error} onRetry={reload} /> : !ready ? <Spinner /> : (
@@ -74,8 +76,7 @@ export default function WhatsAppModal({ clientId, payment, onClose }) {
           <div className="rounded-lg bg-slate-50 p-3 text-sm">
             <div className="font-medium text-slate-900">{clientName(data.client)}</div>
             <div className="text-slate-500">
-              To: {phone ? `+${waNumber(phone)}` : <span className="text-red-700">no WhatsApp or mobile number saved</span>}
-              {', '}from your WhatsApp {data.issuer.whatsapp && `(${data.issuer.whatsapp})`}
+              {phone ? tr('To: {phone}', { phone: `+${waNumber(phone)}` }) : <span className="text-red-700">{tr('No WhatsApp or mobile number saved')}</span>}
             </div>
           </div>
 
@@ -84,18 +85,18 @@ export default function WhatsAppModal({ clientId, payment, onClose }) {
           <div className="grid grid-cols-3 gap-2 text-center">
             {[['Total', st.total, 'text-slate-900'], ['Paid', st.paid, 'text-emerald-700'], ['Remaining', st.remaining, 'text-slate-900']].map(([l, v, cls]) => (
               <div key={l} className="rounded-lg border border-slate-200 p-2">
-                <div className="text-xs text-slate-500">{l}</div>
+                <div className="text-xs text-slate-500">{tr(l)}</div>
                 <div className={`font-semibold tabular-nums ${cls}`}>{money(v)}</div>
               </div>
             ))}
           </div>
 
+          <Segmented label="Message language" value={lang} onChange={setLang} options={[{ value: 'en', label: 'English' }, { value: 'mr', label: 'मराठी' }]} />
+
           <Textarea label="Message" rows={10} value={text} onChange={(e) => setText(e.target.value)} />
 
           <p className="text-xs text-slate-500">
-            {shareable
-              ? <><b>Share PDF + message</b> sends both together: pick WhatsApp, then the customer. <b>Open chat</b> opens this customer's chat with the message filled in and downloads the PDF for you to attach.</>
-              : <><b>Open chat</b> opens this customer's WhatsApp chat with the message filled in and downloads the PDF: attach it in the chat, then send. On your phone you also get a one-tap <b>Share PDF + message</b> button.</>}
+            {tr('Open chat starts the WhatsApp chat with this message and downloads the PDF for you to attach.')}{shareable && ` ${tr('Share PDF + message sends both together.')}`}
           </p>
         </div>
       )}

@@ -2,9 +2,13 @@ import { createContext, useCallback, useContext, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { CheckCircle2, Inbox, Loader2, MoreHorizontal, Search, XCircle } from 'lucide-react'
 import { label } from '../lib/format'
+import { t as tr, tx } from '../lib/i18n'
 import { MenuList, Modal } from './layers'
 
 export { Drawer, Modal } from './layers'
+
+// Text given to these components as a plain string (labels, titles, hints, button text) is translated here,
+// so pages only call tr() for text they draw themselves or build from pieces.
 
 export const cx = (...c) => c.filter(Boolean).join(' ')
 
@@ -31,7 +35,7 @@ export function Button({ variant = 'primary', size = 'md', icon: Icon, iconEnd: 
   return (
     <button type="button" {...rest} disabled={rest.disabled || loading} aria-busy={loading || undefined} className={cx(buttonClass(variant, size), className)}>
       {loading ? <Loader2 className="size-4 animate-spin" /> : Icon && <Icon className="size-4" />}
-      {children}
+      {tx(children)}
       {IconEnd && <IconEnd className="-mr-1 size-4" />}
     </button>
   )
@@ -40,8 +44,8 @@ export function Button({ variant = 'primary', size = 'md', icon: Icon, iconEnd: 
 export const IconButton = ({ icon: Icon, title, className, ...rest }) => (
   <button
     type="button"
-    title={title}
-    aria-label={title}
+    title={tx(title)}
+    aria-label={tx(title)}
     {...rest}
     className={cx('grid size-9 shrink-0 place-items-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200 disabled:opacity-40', className)}
   >
@@ -66,13 +70,13 @@ export function Menu({ items, title = 'More actions' }) {
 export function Segmented({ label: text, options, value, onChange, error }) {
   return (
     <div>
-      {text && <span className="mb-1 block text-xs font-medium text-slate-600">{text}</span>}
-      <div role="group" aria-label={text} className="flex">
+      {text && <span className="mb-1 block text-xs font-medium text-slate-600">{tx(text)}</span>}
+      <div role="group" aria-label={tx(text)} className="flex">
         {options.map((o) => (
           <button key={String(o.value)} type="button" aria-pressed={value === o.value} onClick={() => onChange(o.value)}
             className={cx('relative -ml-px h-10 flex-1 border px-2 text-sm transition-colors first:ml-0 first:rounded-l-md last:rounded-r-md focus-visible:z-20',
               value === o.value ? cx('z-10 font-semibold', o.activeClass || 'border-brand bg-brand-50 text-brand-600') : 'border-slate-300 bg-white font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900')}>
-            {o.label}
+            {tx(o.label)}
           </button>
         ))}
       </div>
@@ -91,8 +95,8 @@ export const Card = ({ className, children, ...rest }) => (
 export const CardHeader = ({ title, subtitle, action }) => (
   <div className="flex items-start justify-between gap-3 px-4 pt-4 sm:px-5">
     <div>
-      <h2 className="text-[15px] font-semibold text-slate-900">{title}</h2>
-      {subtitle && <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>}
+      <h2 className="text-[15px] font-semibold text-slate-900">{tx(title)}</h2>
+      {subtitle && <p className="mt-0.5 text-xs text-slate-500">{tx(subtitle)}</p>}
     </div>
     {action}
   </div>
@@ -101,8 +105,8 @@ export const CardHeader = ({ title, subtitle, action }) => (
 export const PageHeader = ({ title, subtitle, actions }) => (
   <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
     <div className="max-lg:contents">
-      <h1 className="text-2xl font-semibold tracking-tight text-slate-900 max-lg:sr-only">{title}</h1>
-      {subtitle && <p className="mt-0.5 text-sm text-slate-500">{subtitle}</p>}
+      <h1 className="text-2xl font-semibold tracking-tight text-slate-900 max-lg:sr-only">{tx(title)}</h1>
+      {subtitle && <p className="mt-0.5 text-sm text-slate-500">{tx(subtitle)}</p>}
     </div>
     {actions && <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:[&>*]:flex-1">{actions}</div>}
   </div>
@@ -144,8 +148,8 @@ export const Empty = ({ title = 'Nothing here yet', hint, action, icon: Icon = I
     <div className="mb-3 grid size-12 place-items-center rounded-full bg-slate-100 text-slate-400">
       <Icon className="size-5" />
     </div>
-    <p className="text-sm font-medium text-slate-700">{title}</p>
-    {hint && <p className="mt-1 max-w-sm text-sm text-slate-500">{hint}</p>}
+    <p className="text-sm font-medium text-slate-700">{tx(title)}</p>
+    {hint && <p className="mt-1 max-w-sm text-sm text-slate-500">{tx(hint)}</p>}
     {action && <div className="mt-4">{action}</div>}
   </div>
 )
@@ -153,7 +157,7 @@ export const Empty = ({ title = 'Nothing here yet', hint, action, icon: Icon = I
 export const ErrorBox = ({ error, onRetry }) => (
   <div className="m-4 flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
     <XCircle className="size-5 shrink-0" />
-    <span className="flex-1">{error?.message || 'Failed to load.'}</span>
+    <span className="flex-1">{tr(error?.message || 'Failed to load.')}</span>
     {onRetry && <Button size="sm" variant="secondary" onClick={onRetry}>Retry</Button>}
   </div>
 )
@@ -173,7 +177,7 @@ export function Tabs({ tabs, value, onChange }) {
             value === t.value ? 'border-brand text-slate-900' : 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-900',
           )}
         >
-          {t.label}
+          {tr(t.label)}
           {t.count != null && <span className="text-xs tabular-nums text-slate-500">{t.count}</span>}
         </button>
       ))}
@@ -190,7 +194,7 @@ export function Row({ onClick, title, badges, detail, amount, amountNote, amount
     <li className={cx('relative flex items-center gap-3 px-4 py-3 sm:px-5', onClick && 'transition hover:bg-slate-50 has-[>div>button:active]:bg-slate-100')}>
       <div className="min-w-0 flex-1">
         {onClick ? (
-          <button type="button" onClick={onClick} title={hint} className="block max-w-full truncate text-left text-sm font-medium text-slate-900 outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand">{title}</button>
+          <button type="button" onClick={onClick} title={tx(hint)} className="block max-w-full truncate text-left text-sm font-medium text-slate-900 outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand">{title}</button>
         ) : <div className="truncate text-sm font-medium text-slate-900">{title}</div>}
         {detail && <div className="mt-0.5 truncate text-[13px] text-slate-500">{detail}</div>}
         {badges && <div className="mt-1 flex flex-wrap gap-1 empty:hidden">{badges}</div>}
@@ -217,16 +221,16 @@ const inputCls =
 export function Field({ label: text, error, hint, children, className }) {
   return (
     <label className={cx('block', className)}>
-      {text && <span className="mb-1 block text-xs font-medium text-slate-600">{text}</span>}
+      {text && <span className="mb-1 block text-xs font-medium text-slate-600">{tx(text)}</span>}
       {children}
-      {hint && !error && <span className="mt-1 block text-xs text-slate-500">{hint}</span>}
+      {hint && !error && <span className="mt-1 block text-xs text-slate-500">{tx(hint)}</span>}
       {error && <span className="mt-1 block text-xs text-red-700">{error}</span>}
     </label>
   )
 }
 export const Input = ({ label: l, error, hint, className, ...rest }) => (
   <Field label={l} error={error} hint={hint} className={className}>
-    <input {...rest} className={cx(inputCls, error && 'border-red-500')} />
+    <input {...rest} placeholder={tx(rest.placeholder)} className={cx(inputCls, error && 'border-red-500')} />
   </Field>
 )
 export const Textarea = ({ label: l, error, hint, className, ...rest }) => (
@@ -244,8 +248,8 @@ export const Select = ({ label: l, error, hint, className, children, ...rest }) 
 export const Toggle = ({ checked, onChange, label: l, hint }) => (
   <label className="flex cursor-pointer items-start justify-between gap-4 py-2">
     <span>
-      <span className="block text-sm font-medium text-slate-800">{l}</span>
-      {hint && <span className="block text-xs text-slate-500">{hint}</span>}
+      <span className="block text-sm font-medium text-slate-800">{tx(l)}</span>
+      {hint && <span className="block text-xs text-slate-500">{tx(hint)}</span>}
     </span>
     <button
       type="button"
@@ -262,11 +266,11 @@ export const Toggle = ({ checked, onChange, label: l, hint }) => (
 export const SearchInput = ({ className, ...props }) => (
   <div className={cx('relative w-full sm:w-72', className)}>
     <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
-    <input type="search" aria-label={props.placeholder} {...props} className={cx(inputCls, 'pl-9')} />
+    <input type="search" {...props} aria-label={tx(props.placeholder)} placeholder={tx(props.placeholder)} className={cx(inputCls, 'pl-9')} />
   </div>
 )
 export const FilterSelect = ({ className, children, ...rest }) => (
-  <select {...rest} className={cx(inputCls, 'sm:w-auto', className)}>
+  <select {...rest} aria-label={tx(rest['aria-label'])} className={cx(inputCls, 'sm:w-auto', className)}>
     {children}
   </select>
 )
@@ -296,7 +300,7 @@ export function ConfirmModal({ open = true, title, message, confirmLabel = 'Conf
         </>
       }
     >
-      <p className="text-sm text-slate-700">{message}</p>
+      <p className="text-sm text-slate-700">{tx(message)}</p>
     </Modal>
   )
 }
@@ -322,8 +326,8 @@ export function ToastProvider({ children }) {
           {items.map((t) => (
             <div key={t.id} className={cx('fade-in pointer-events-auto flex max-w-md items-center gap-3 rounded-lg px-4 py-3 text-sm text-white shadow-md', t.tone === 'error' ? 'bg-red-700' : 'bg-navy')}>
               {t.tone === 'error' ? <XCircle className="size-4 shrink-0" /> : <CheckCircle2 className="size-4 shrink-0 text-emerald-400" />}
-              <span>{t.message}</span>
-              {t.action && <button type="button" onClick={() => { drop(t.id); t.action.onClick() }} className="shrink-0 font-semibold text-emerald-300 underline underline-offset-2 hover:text-white">{t.action.label}</button>}
+              <span>{tx(t.message)}</span>
+              {t.action && <button type="button" onClick={() => { drop(t.id); t.action.onClick() }} className="shrink-0 font-semibold text-emerald-300 underline underline-offset-2 hover:text-white">{tx(t.action.label)}</button>}
             </div>
           ))}
         </div>,
@@ -345,9 +349,9 @@ export function Figures({ items, className }) {
         return (
           <Tag key={f.label} type={f.onClick && 'button'} onClick={f.onClick} aria-pressed={f.active}
             className={cx('flex flex-col px-4 py-3.5 text-left focus-visible:-outline-offset-2 sm:px-5', f.active ? 'bg-brand-50' : 'bg-white', f.onClick && 'transition hover:bg-slate-50 active:bg-slate-100')}>
-            <div className="text-[13px] text-slate-600">{f.label}</div>
+            <div className="text-[13px] text-slate-600">{tx(f.label)}</div>
             <div className={cx('mt-1 text-xl font-semibold tabular-nums tracking-tight', tone[f.tone] || 'text-slate-900')}>{f.value}</div>
-            {f.note && <div className="mt-0.5 text-xs text-slate-500">{f.note}</div>}
+            {f.note && <div className="mt-0.5 text-xs text-slate-500">{tx(f.note)}</div>}
           </Tag>
         )
       })}
@@ -362,7 +366,7 @@ export const Table = ({ children }) => (
   </div>
 )
 export const Th = ({ children, className }) => (
-  <th className={cx('whitespace-nowrap px-3 py-2.5 first:pl-4 last:pr-4 sm:px-5 sm:first:pl-5 sm:last:pr-5 text-xs font-medium text-slate-500', className)}>{children}</th>
+  <th className={cx('whitespace-nowrap px-3 py-2.5 first:pl-4 last:pr-4 sm:px-5 sm:first:pl-5 sm:last:pr-5 text-xs font-medium text-slate-500', className)}>{tx(children)}</th>
 )
 export const Td = ({ children, className, ...rest }) => (
   <td {...rest} className={cx('px-3 py-3 align-middle first:pl-4 last:pr-4 sm:px-5 sm:first:pl-5 sm:last:pr-5', className)}>{children}</td>

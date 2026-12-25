@@ -4,11 +4,12 @@ import { api } from '../lib/api'
 import { useActions } from '../lib/actions'
 import { useFetch } from '../lib/hooks'
 import { clientName, dueText, fmtDate, fmtDateTime, label, money, todayISO } from '../lib/format'
+import { t as tr } from '../lib/i18n'
 import { Badge, Button, Card, Empty, ErrorBox, FilterSelect, Input, Menu, Modal, PageHeader, Row, RowList, Spinner, StatusBadge, Tabs, useToast } from '../components/ui'
 
 const STAGE = { before_8: '8 days before', before_3: '3 days before', due: 'On due date', overdue: 'Late', manual: 'Manual' }
-const TYPES = ['payment_reminder', 'overdue_reminder', 'payment_received', 'service_expiry', 'weekly_summary', 'monthly_summary']
-const sent = (log) => (log.status === 'failed' ? `Failed: ${log.response}` : log.status === 'simulated' ? 'Logged only. SMS is in demo mode' : 'Reminder sent')
+const TYPES = ['payment_reminder', 'overdue_reminder', 'payment_received', 'service_expiry', 'daily_summary', 'weekly_summary', 'monthly_summary']
+const sent = (log) => (log.status === 'failed' ? tr('Failed: {reason}', { reason: log.response }) : log.status === 'simulated' ? 'Logged only. SMS is in demo mode' : 'Reminder sent')
 
 export default function Notifications() {
   const { open } = useActions()
@@ -34,8 +35,8 @@ export default function Notifications() {
         const set = (action, ok) => () => act(() => api.patch(`/reminders/${r.id}`, { action }), ok)
         return (
           <Row key={r.id} onClick={() => open('receive', { payment: p })} hint="Receive this payment" title={clientName(p.client)} detail={p.subscription?.title}
-            badges={<><Badge>{STAGE[r.stage] || r.stage}, {fmtDate(r.remind_on, { day: 'numeric', month: 'short' })}</Badge>{r.status !== 'pending' && <StatusBadge status={r.status} />}</>}
-            amount={money(p.amount)} amountNote={`due ${dueText(p.due_date)}`}
+            badges={<><Badge>{tr(STAGE[r.stage] || r.stage)}, {fmtDate(r.remind_on, { day: 'numeric', month: 'short' })}</Badge>{r.status !== 'pending' && <StatusBadge status={r.status} />}</>}
+            amount={money(p.amount)} amountNote={tr('due {when}', { when: dueText(p.due_date) })}
             actions={<Menu items={[
               { label: 'Send to me now', icon: Send, onClick: () => act(() => api.post(`/reminders/${r.id}/resend`), sent) },
               { label: 'Change date', icon: CalendarClock, onClick: () => setEditing(r) },
@@ -53,7 +54,7 @@ export default function Notifications() {
         <li key={l.id} className="px-4 py-3.5 sm:px-5">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-medium text-slate-900">{l.title}</span>
-            {l.channel !== 'system' && <Badge tone={l.status === 'failed' ? 'red' : l.status === 'simulated' ? 'blue' : 'green'}>{l.status === 'simulated' ? 'Not sent, demo mode' : label(l.status)}</Badge>}
+            {l.channel !== 'system' && <Badge tone={l.status === 'failed' ? 'red' : l.status === 'simulated' ? 'blue' : 'green'}>{l.status === 'simulated' ? tr('Not sent, demo mode') : label(l.status)}</Badge>}
             <span className="ml-auto text-xs text-slate-500">{fmtDateTime(l.sent_at)}</span>
           </div>
           <p className="mt-1 whitespace-pre-line text-sm text-slate-600">{l.message}</p>
@@ -76,7 +77,7 @@ export default function Notifications() {
           <RowList>
             {data.overdue.map((p) => (
               <Row key={p.id} onClick={() => open('receive', { payment: p })} hint="Receive this payment" title={clientName(p.client)}
-                detail={[p.subscription?.title, p.last_reminded_at && `reminded ${fmtDateTime(p.last_reminded_at)}`].filter(Boolean).join(', ')}
+                detail={[p.subscription?.title, p.last_reminded_at && tr('reminded {when}', { when: fmtDateTime(p.last_reminded_at) })].filter(Boolean).join(', ')}
                 amount={money(p.amount)} amountNote={<span className="font-medium text-red-700">{dueText(p.due_date)}</span>}
                 actions={<Menu items={[
                   { label: 'Send reminder to me', icon: Send, onClick: () => act(() => api.post(`/payments/${p.id}/remind`), sent) },
@@ -89,7 +90,7 @@ export default function Notifications() {
           <>
             <div className="border-b border-slate-100 px-4 py-3 sm:px-5">
               <FilterSelect aria-label="Type" value={type} onChange={(e) => { setType(e.target.value); setPage(1) }}>
-                <option value="">Everything</option>
+                <option value="">{tr('Everything')}</option>
                 {TYPES.map((t) => <option key={t} value={t}>{label(t)}</option>)}
               </FilterSelect>
             </div>

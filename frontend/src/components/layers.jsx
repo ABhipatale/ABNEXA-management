@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
+import { t as tr, tx } from '../lib/i18n'
 import { IconButton, cx } from './ui'
 
 // Everything that opens on top of the page (modals, side panels, menus), in opening order.
@@ -69,14 +70,15 @@ const Head = ({ title, onClose, actions }) => (
 )
 
 /** Dialog. With `onSubmit` it is a form: Enter saves, and the footer's submit button triggers it. */
+/* The title is translated here; Drawer titles are often a name, so those are passed in ready. */
 export function Modal({ open = true, onClose, onSubmit, title, children, footer, size = 'md' }) {
   if (!open) return null
   const width = { sm: 'sm:max-w-md', md: 'sm:max-w-xl', lg: 'sm:max-w-3xl' }[size]
   const Tag = onSubmit ? 'form' : 'div'
   return (
-    <Shell onClose={onClose} label={typeof title === 'string' ? title : undefined} className="items-end justify-center sm:items-center sm:p-4"
+    <Shell onClose={onClose} label={typeof title === 'string' ? tr(title) : undefined} className="items-end justify-center sm:items-center sm:p-4"
       panel={cx('max-h-[92vh] w-full rounded-t-xl sm:rounded-xl', width)}>
-      <Head title={title} onClose={onClose} />
+      <Head title={tx(title)} onClose={onClose} />
       <Tag className="flex min-h-0 flex-col" noValidate={onSubmit ? true : undefined}
         onSubmit={onSubmit && ((e) => { e.preventDefault(); e.stopPropagation(); onSubmit() })}>
         <div data-layer-body className="overflow-y-auto px-5 py-4">{children}</div>
@@ -109,7 +111,7 @@ export function MenuList({ rect, items, onClose }) {
         {items.map(({ label, icon: Icon, onClick, danger }) => (
           <button key={label} type="button" role="menuitem" onClick={() => { onClose(); onClick() }}
             className={cx('flex h-10 w-full items-center gap-2.5 px-3 text-left text-sm hover:bg-slate-100', danger ? 'text-red-700' : 'text-slate-700')}>
-            {Icon && <Icon className="size-4 shrink-0" />}{label}
+            {Icon && <Icon className="size-4 shrink-0" />}{tr(label)}
           </button>
         ))}
       </div>

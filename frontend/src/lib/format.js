@@ -1,3 +1,5 @@
+import { t as tr, tn } from './i18n'
+
 const inr = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 })
 
 export const money = (v) => {
@@ -32,9 +34,9 @@ export const addDays = (iso, n) => {
 }
 
 export const fmtDate = (s, opts = { day: '2-digit', month: 'short', year: 'numeric' }) =>
-  s ? parseDate(s).toLocaleDateString('en-IN', opts) : 'Not set'
+  s ? parseDate(s).toLocaleDateString('en-IN', opts) : tr('Not set')
 export const fmtDateTime = (s) =>
-  s ? new Date(s).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Not set'
+  s ? new Date(s).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : tr('Not set')
 
 export const daysFromToday = (iso) => {
   const a = parseDate(iso)
@@ -44,12 +46,12 @@ export const daysFromToday = (iso) => {
 /** "3 days late", "today", "in 5 days": how a due date reads next to an amount. */
 export const dueText = (iso) => {
   const n = daysFromToday(iso)
-  if (n < 0) return `${-n} day${n === -1 ? '' : 's'} late`
-  return n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`
+  if (n < 0) return tn(-n, '{n} day late', '{n} days late')
+  return n === 0 ? tr('today') : n === 1 ? tr('tomorrow') : tr('in {n} days', { n })
 }
-export const modeLabel = (m) => ({ upi: 'UPI', bank_transfer: 'Bank', cash: 'Cash', other: 'Other' })[m] || label(m)
+export const modeLabel = (m) => tr({ upi: 'UPI', bank_transfer: 'Bank', cash: 'Cash', other: 'Other' }[m] || label(m))
 
-export const label = (s) => (s ? String(s).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : '')
+export const label = (s) => (s ? tr(String(s).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())) : '')
 export const clientName = (c) => c?.business_name || c?.name || ''
 
 export const FREQUENCIES = [
@@ -59,7 +61,7 @@ export const FREQUENCIES = [
   { value: 'one_time', label: 'One time' },
   { value: 'custom', label: 'Custom' },
 ]
-export const freqLabel = (f) => FREQUENCIES.find((x) => x.value === f)?.label || label(f)
+export const freqLabel = (f) => tr(FREQUENCIES.find((x) => x.value === f)?.label || label(f))
 
 export function downloadCSV(filename, rows) {
   const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`

@@ -4,6 +4,7 @@ import { Download } from 'lucide-react'
 import { useActions } from '../lib/actions'
 import { useFetch } from '../lib/hooks'
 import { addDays, downloadCSV, dueText, fmtDate, label, money, moneyCompact, toISO, todayISO } from '../lib/format'
+import { t as tr, tn, withLang } from '../lib/i18n'
 import { Button, Card, Empty, ErrorBox, Figures, FilterSelect, Input, PageHeader, Spinner, Table, Td, Th } from '../components/ui'
 
 const REPORTS = {
@@ -34,7 +35,7 @@ export default function Reports() {
   const preset = custom ? 'custom' : PRESETS.find(([, a, b]) => a === range[0] && b === range[1])?.[0] || 'custom'
 
   const exportCsv = () => downloadCSV(`abnexa-${type}.csv`, isPending
-    ? [['Client and service', 'Due date', 'Status', 'Amount'], ...rows.map((r) => [r.label, r.due_date, label(r.status), r.revenue])]
+    ? [['Client and service', 'Due date', 'Status', 'Amount'], ...rows.map((r) => [r.label, r.due_date, withLang('en', () => label(r.status)), r.revenue])]
     : isProfit ? [['Month', 'Income', 'Expenses', 'Profit'], ...rows.map((r) => [r.label, r.income, r.expense, r.profit])]
       : [['Name', 'Entries', 'Amount'], ...rows.map((r) => [r.label, r.count ?? '', r.revenue])])
 
@@ -47,7 +48,7 @@ export default function Reports() {
       <PageHeader title="Reports" actions={<Button variant="secondary" icon={Download} disabled={!rows.length} onClick={exportCsv}>Export CSV</Button>} />
       <div className="mb-4 grid grid-cols-2 items-end gap-2 sm:flex sm:flex-wrap">
         <FilterSelect aria-label="Report" className="max-sm:col-span-2" value={type} onChange={(e) => setType(e.target.value)}>
-          {Object.entries(REPORTS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          {Object.entries(REPORTS).map(([k, l]) => <option key={k} value={k}>{tr(l)}</option>)}
         </FilterSelect>
         {!isPending && (
           <FilterSelect aria-label="Dates" className="max-sm:col-span-2" value={preset} onChange={(e) => {
@@ -55,13 +56,13 @@ export default function Reports() {
             setCustom(!p)
             if (p) setRange(p.slice(1))
           }}>
-            {PRESETS.map(([l]) => <option key={l}>{l}</option>)}
-            <option value="custom">Choose dates</option>
+            {PRESETS.map(([l]) => <option key={l} value={l}>{tr(l)}</option>)}
+            <option value="custom">{tr('Choose dates')}</option>
           </FilterSelect>
         )}
         {!isPending && preset === 'custom' && <>
-          <Input aria-label="From" type="date" value={range[0]} max={range[1]} onChange={(e) => e.target.value && setRange([e.target.value, range[1]])} />
-          <Input aria-label="To" type="date" value={range[1]} min={range[0]} onChange={(e) => e.target.value && setRange([range[0], e.target.value])} />
+          <Input aria-label={tr('From')} type="date" value={range[0]} max={range[1]} onChange={(e) => e.target.value && setRange([e.target.value, range[1]])} />
+          <Input aria-label={tr('To')} type="date" value={range[1]} min={range[0]} onChange={(e) => e.target.value && setRange([range[0], e.target.value])} />
         </>}
       </div>
 
@@ -88,8 +89,8 @@ export default function Reports() {
                         <YAxis tick={{ fontSize: 12, fill: '#64748b' }} axisLine={false} tickLine={false} tickFormatter={moneyCompact} width={52} />
                         <Tooltip formatter={(v) => money(v)} cursor={{ fill: '#f1f5f9' }} contentStyle={{ borderRadius: 8, border: '1px solid #e2e8f0', fontSize: 13 }} />
                         {isProfit && <Legend itemSorter={null} iconType="square" iconSize={10} wrapperStyle={{ fontSize: 12 }} formatter={(v) => <span className="text-slate-600">{v}</span>} />}
-                        <Bar dataKey={isProfit ? 'income' : 'revenue'} name="Income" fill={color} radius={[3, 3, 0, 0]} maxBarSize={32} isAnimationActive={false} />
-                        {isProfit && <Bar dataKey="expense" name="Expenses" fill="#94a3b8" radius={[3, 3, 0, 0]} maxBarSize={32} isAnimationActive={false} />}
+                        <Bar dataKey={isProfit ? 'income' : 'revenue'} name={tr('Income')} fill={color} radius={[3, 3, 0, 0]} maxBarSize={32} isAnimationActive={false} />
+                        {isProfit && <Bar dataKey="expense" name={tr('Expenses')} fill="#94a3b8" radius={[3, 3, 0, 0]} maxBarSize={32} isAnimationActive={false} />}
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
@@ -98,9 +99,9 @@ export default function Reports() {
                   <ul className="divide-y divide-slate-100">
                     {rows.map((r) => {
                       const body = <>
-                        <span className="flex items-baseline justify-between gap-3 text-sm"><span className="min-w-0 truncate font-medium text-slate-900">{r.label}</span><span className="shrink-0 font-semibold tabular-nums">{money(r.revenue)}</span></span>
+                        <span className="flex items-baseline justify-between gap-3 text-sm"><span className="min-w-0 truncate font-medium text-slate-900">{type === 'expenses' ? tr(r.label) : r.label}</span><span className="shrink-0 font-semibold tabular-nums">{money(r.revenue)}</span></span>
                         <span className="mt-2 block h-1.5 bg-slate-100"><span className="block h-full" style={{ width: `${(r.revenue / max) * 100}%`, background: color }} /></span>
-                        <span className="mt-1.5 block text-xs text-slate-500">{r.count} {r.count === 1 ? 'entry' : 'entries'}, {data.total ? Math.round((r.revenue / data.total) * 100) : 0}% of total</span>
+                        <span className="mt-1.5 block text-xs text-slate-500">{tn(r.count, '{n} entry, {share}% of total', '{n} entries, {share}% of total', { share: data.total ? Math.round((r.revenue / data.total) * 100) : 0 })}</span>
                       </>
                       return <li key={r.key}>{type === 'client'
                         ? <button type="button" onClick={() => open('clientPanel', { id: Number(r.key) })} className="block w-full px-4 py-3 text-left hover:bg-slate-50 active:bg-slate-100 sm:px-5">{body}</button>

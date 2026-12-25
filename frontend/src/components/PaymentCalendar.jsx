@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useFetch } from '../lib/hooks'
 import { useActions } from '../lib/actions'
 import { fmtDate, toISO, todayISO } from '../lib/format'
+import { t as tr, tn } from '../lib/i18n'
 import PaymentList from './PaymentList'
 import { Button, Card, CardHeader, IconButton, cx } from './ui'
 
@@ -36,7 +37,7 @@ export default function PaymentCalendar() {
       />
       <div className="px-3 pb-4 pt-3 sm:px-5">
         <div className="grid grid-cols-7 gap-1 text-center text-xs font-medium text-slate-500">
-          {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => <div key={d}>{d}</div>)}
+          {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => <div key={d}>{tr(d)}</div>)}
         </div>
         <div className="mt-1 grid grid-cols-7 gap-1">
           {cells.map((d, i) => {
@@ -46,7 +47,7 @@ export default function PaymentCalendar() {
             const overdue = items.some((p) => p.display_status === 'overdue')
             const pending = items.some((p) => p.status === 'pending')
             return (
-              <button key={i} type="button" aria-pressed={selected === iso} aria-label={`${fmtDate(iso, { day: 'numeric', month: 'long' })}, ${items.length} bill${items.length === 1 ? '' : 's'}`} onClick={() => setSelected(iso)}
+              <button key={i} type="button" aria-pressed={selected === iso} aria-label={`${fmtDate(iso, { day: 'numeric', month: 'long' })}, ${tn(items.length, '{n} bill', '{n} bills')}`} onClick={() => setSelected(iso)}
                 className={cx('relative h-11 rounded-lg text-sm tabular-nums transition', selected === iso ? 'bg-navy text-white' : 'hover:bg-slate-100 active:bg-slate-200', iso === todayISO() && selected !== iso && 'ring-1 ring-brand')}>
                 {d}
                 {items.length > 0 && (
@@ -60,7 +61,7 @@ export default function PaymentCalendar() {
       <div className="border-t border-slate-200 pt-3">
         <h3 className="px-4 text-[13px] font-medium text-slate-600 sm:px-5">{fmtDate(selected, { weekday: 'long', day: 'numeric', month: 'long' })}</h3>
         {chosen.length ? <PaymentList payments={chosen} /> : (
-          <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm text-slate-600 sm:px-5">Nothing due on this day.<Button size="sm" variant="ghost" onClick={() => open('bill')}>Bill a client</Button></div>
+          <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm text-slate-600 sm:px-5">{tr('Nothing due on this day.')}<Button size="sm" variant="ghost" onClick={() => open('bill')}>Bill a client</Button></div>
         )}
       </div>
     </Card>

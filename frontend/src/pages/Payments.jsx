@@ -4,6 +4,7 @@ import { CreditCard } from 'lucide-react'
 import { useActions } from '../lib/actions'
 import { useDebounced, useFetch } from '../lib/hooks'
 import { FREQUENCIES, money } from '../lib/format'
+import { t as tr, tn } from '../lib/i18n'
 import PaymentList from '../components/PaymentList'
 import { Button, Card, Empty, ErrorBox, FilterSelect, PageHeader, SearchInput, Spinner, Tabs } from '../components/ui'
 
@@ -30,12 +31,12 @@ export default function Payments() {
         <div className="grid grid-cols-2 gap-2 border-b border-slate-100 px-4 py-3 sm:flex sm:flex-wrap sm:px-5">
           <SearchInput className="max-sm:col-span-2" placeholder="Search client, service or receipt" value={search} onChange={filter(setSearch)} />
           <FilterSelect aria-label="Billing" value={frequency} onChange={filter(setFrequency)}>
-            <option value="">Any billing</option>
-            {FREQUENCIES.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
+            <option value="">{tr('Any billing')}</option>
+            {FREQUENCIES.map((f) => <option key={f.value} value={f.value}>{tr(f.label)}</option>)}
           </FilterSelect>
           {status === 'paid' && (
             <FilterSelect aria-label="Payment method" value={method} onChange={filter(setMethod)}>
-              <option value="">Online and offline</option><option value="online">Online</option><option value="offline">Offline</option>
+              <option value="">{tr('Online and offline')}</option><option value="online">{tr('Online')}</option><option value="offline">{tr('Offline')}</option>
             </FilterSelect>
           )}
         </div>
@@ -45,7 +46,7 @@ export default function Payments() {
           <>
             <PaymentList payments={rows} />
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-4 py-3 text-sm text-slate-600 sm:px-5">
-              <span>{data.total} payment{data.total === 1 ? '' : 's'}, {money(rows.reduce((a, p) => a + Number(p.amount), 0))} on this page</span>
+              <span>{tn(data.total, '{n} payment, {amount} on this page', '{n} payments, {amount} on this page', { amount: money(rows.reduce((a, p) => a + Number(p.amount), 0)) })}</span>
               {data.last_page > 1 && <div className="flex gap-2">
                 <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button>
                 <Button size="sm" variant="secondary" disabled={page >= data.last_page} onClick={() => setPage(page + 1)}>Next</Button>

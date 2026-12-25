@@ -3,7 +3,9 @@ import { MessageCircle, Pencil, Phone, Plus, Trash2 } from 'lucide-react'
 import { useActions } from '../lib/actions'
 import { useFetch } from '../lib/hooks'
 import { clientName, fmtDate, freqLabel, money } from '../lib/format'
+import { t as tr } from '../lib/i18n'
 import { Timeline } from './forms'
+import LedgerView from './LedgerView'
 import PaymentList from './PaymentList'
 import { Badge, Button, Empty, ErrorBox, Figures, Menu, Row, RowList, Spinner, StatusBadge, Tabs, buttonClass } from './ui'
 
@@ -31,17 +33,18 @@ export default function ClientView({ id, onLoad, onGone }) {
           {c.business_name && <span>{c.name}</span>}
           <span>{c.mobile}</span>
           {c.email && <span className="truncate">{c.email}</span>}
-          {c.category && <Badge>{c.category}</Badge>}
-          {!c.is_active && <Badge tone="amber">Inactive</Badge>}
+          {c.category && <Badge>{tr(c.category)}</Badge>}
+          {!c.is_active && <Badge tone="amber">{tr('Inactive')}</Badge>}
         </div>
         {c.address && <p className="mt-1 text-sm text-slate-600">{c.address}</p>}
         {c.notes && <p className="mt-2 text-sm text-slate-600">{c.notes}</p>}
         <div className="mt-4 flex flex-wrap items-center gap-2">
           {due.length > 0 && <Button onClick={() => (due.length === 1 ? open('receive', { payment: due[0] }) : setTab('due'))}>Receive payment</Button>}
           <Button variant="secondary" icon={MessageCircle} onClick={() => open('whatsapp', { clientId: c.id })}>Statement</Button>
-          <a href={`tel:${c.mobile}`} className={buttonClass('secondary')}><Phone className="size-4" />Call</a>
+          <a href={`tel:${c.mobile}`} className={buttonClass('secondary')}><Phone className="size-4" />{tr('Call')}</a>
           <Menu items={[
             { label: 'Edit client', icon: Pencil, onClick: () => open('client', { client: c }) },
+            { label: 'New work', icon: Plus, onClick: () => open('newWork', { defaults: { client_id: c.id } }) },
             { label: 'Bill for one-time work', icon: Plus, onClick: () => open('bill', { clientId: c.id }) },
             { label: 'Delete client', icon: Trash2, danger: true, onClick: () => open('deleteClient', { client: c, onDone: onGone }) },
           ]} />
@@ -50,29 +53,30 @@ export default function ClientView({ id, onLoad, onGone }) {
 
       <div className="px-4 sm:px-5">
         <Figures items={[
-          { label: 'Paid so far', value: money(totals.revenue), note: totals.first_payment_date ? `since ${fmtDate(totals.first_payment_date)}` : undefined, tone: 'green', onClick: pick('history') },
+          { label: 'Paid so far', value: money(totals.revenue), note: totals.first_payment_date ? tr('since {date}', { date: fmtDate(totals.first_payment_date) }) : undefined, tone: 'green', onClick: pick('history') },
           { label: 'Still to pay', value: money(totals.pending), onClick: pick('due') },
           { label: 'Late', value: money(totals.overdue), tone: totals.overdue > 0 ? 'red' : undefined, onClick: pick('due') },
         ]} />
         <div className="mt-4"><Tabs value={tab} onChange={setTab} tabs={[
-          { value: 'due', label: 'Unpaid', count: due.length }, { value: 'history', label: 'History', count: history.length },
+          { value: 'due', label: 'Unpaid', count: due.length }, { value: 'history', label: 'History', count: history.length }, { value: 'ledger', label: 'Ledger' },
           { value: 'services', label: 'Services', count: c.subscriptions.length }, { value: 'work', label: 'Work', count: c.activities.length },
         ]} /></div>
       </div>
 
       {tab === 'due' && (due.length ? <PaymentList payments={due} showClient={false} /> : <Empty title="Nothing to pay" action={<Button variant="secondary" onClick={() => open('bill', { clientId: c.id })}>Bill for one-time work</Button>} />)}
       {tab === 'history' && (history.length ? <PaymentList payments={history} showClient={false} /> : <Empty title="No payments yet" />)}
+      {tab === 'ledger' && <LedgerView payments={payments} />}
       {tab === 'services' && (
         <>
           <RowList>
             {c.subscriptions.map((s) => (
               <Row key={s.id} onClick={() => open('subscription', { subscription: s })} hint="Edit service" title={s.title}
-                detail={[freqLabel(s.billing_frequency), s.end_date && `ends ${fmtDate(s.end_date)}`].filter(Boolean).join(', ')}
+                detail={[s.milestones?.length ? tr('{n} instalments', { n: s.milestones.length }) : freqLabel(s.billing_frequency), s.domain, s.end_date && tr('ends {date}', { date: fmtDate(s.end_date) })].filter(Boolean).join(', ')}
                 badges={s.status !== 'active' && <StatusBadge status={s.status} />}
-                amount={money(s.amount)} amountNote={s.next_due_date ? `latest bill ${fmtDate(s.next_due_date)}` : undefined} />
+                amount={money(s.amount)} amountNote={s.next_due_date ? tr('next due {date}', { date: fmtDate(s.next_due_date) }) : undefined} />
             ))}
           </RowList>
-          <div className="px-4 pt-3 sm:px-5"><Button variant="secondary" onClick={() => open('subscription', { defaults: { client_id: c.id } })}>Add service for {clientName(c)}</Button></div>
+          <div className="px-4 pt-3 sm:px-5"><Button variant="secondary" onClick={() => open('newWork', { defaults: { client_id: c.id } })}>{tr('New work for {name}', { name: clientName(c) })}</Button></div>
         </>
       )}
       {tab === 'work' && (

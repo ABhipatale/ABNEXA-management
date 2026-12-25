@@ -2,6 +2,7 @@ import { Bell, MessageCircle, Pencil, Receipt, Trash2, User } from 'lucide-react
 import { api } from '../lib/api'
 import { useActions } from '../lib/actions'
 import { clientName, daysFromToday, dueText, fmtDate, modeLabel, money } from '../lib/format'
+import { t as tr } from '../lib/i18n'
 import { Badge, Button, ButtonSlot, IconButton, IconSlot, Menu, Row, RowList, useToast } from './ui'
 
 /** Client bills. Click an unpaid one to receive the money, a paid one to see its receipt. */
@@ -12,7 +13,7 @@ export default function PaymentList({ payments, showClient = true }) {
   const remind = async (p) => {
     try {
       const log = await api.post(`/payments/${p.id}/remind`)
-      toast(log.status === 'failed' ? `Reminder failed: ${log.response}` : log.status === 'simulated' ? 'Reminder logged (SMS is in demo mode)' : 'Reminder sent to your mobile', log.status === 'failed' ? 'error' : 'success')
+      toast(log.status === 'failed' ? tr('Reminder failed: {reason}', { reason: log.response }) : log.status === 'simulated' ? 'Reminder logged (SMS is in demo mode)' : 'Reminder sent to your mobile', log.status === 'failed' ? 'error' : 'success')
     } catch (e) { toast(e.message, 'error') }
   }
 
@@ -34,15 +35,15 @@ export default function PaymentList({ payments, showClient = true }) {
             title={showClient ? clientName(p.client) : p.subscription?.title}
             detail={showClient ? service : p.period_label}
             badges={<>
-              {p.is_partial && <Badge tone="blue">Part payment</Badge>}
-              {p.balance_of_id && <Badge tone="amber">Balance</Badge>}
-              {Number(p.waived_amount) > 0 && <Badge>{money(p.waived_amount)} waived</Badge>}
+              {p.is_partial && <Badge tone="blue">{tr('Part payment')}</Badge>}
+              {p.balance_of_id && <Badge tone="amber">{tr('Balance')}</Badge>}
+              {Number(p.waived_amount) > 0 && <Badge>{tr('{amount} waived', { amount: money(p.waived_amount) })}</Badge>}
             </>}
             amount={money(p.amount)}
             amountClass={paid ? 'text-emerald-700' : p.status === 'cancelled' ? 'text-slate-500 line-through' : undefined}
             amountNote={paid ? `${fmtDate(p.paid_at)}, ${modeLabel(p.payment_mode)}`
               : pending ? <span className={late ? 'font-medium text-red-700' : ''}>{late ? dueText(p.due_date) : `${fmtDate(p.due_date, { day: 'numeric', month: 'short' })}, ${dueText(p.due_date)}`}</span>
-                : p.balance_of_id ? 'Waived' : 'Skipped'}
+                : tr(p.balance_of_id ? 'Waived' : 'Skipped')}
             actions={p.status === 'cancelled' ? anyActions && <>{anyPending && <ButtonSlot />}<IconSlot className="max-sm:hidden" /><IconSlot /></> : (
               <>
                 {anyPending && <ButtonSlot>{pending && <Button size="sm" variant="moneyIn" onClick={() => open('receive', { payment: p })}>Receive</Button>}</ButtonSlot>}

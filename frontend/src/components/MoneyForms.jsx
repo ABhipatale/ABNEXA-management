@@ -3,6 +3,7 @@ import { api } from '../lib/api'
 import { useActions } from '../lib/actions'
 import { useFetch, useForm, useSubmit } from '../lib/hooks'
 import { clientName, dueText, daysFromToday, fmtDate, money, todayISO } from '../lib/format'
+import { t as tr } from '../lib/i18n'
 import { ModePicker } from './forms'
 import { Button, Empty, ErrorBox, Input, Modal, Row, RowList, SearchInput, Segmented, Select, Spinner, Textarea, useToast } from './ui'
 
@@ -34,7 +35,7 @@ export function TransactionModal({ record, type = 'out', paid = true, onClose, o
   )
 
   return (
-    <Modal onClose={onClose} onSubmit={save} title={record ? `Edit ${record.title}` : out ? 'Add expense' : 'Add other income'}
+    <Modal onClose={onClose} onSubmit={save} title={record ? tr('Edit {name}', { name: record.title }) : out ? 'Add expense' : 'Add other income'}
       footer={
         <>
           {record && <Button variant="dangerGhost" className="mr-auto" onClick={() => open('deleteTransaction', { record, onDone: onClose })}>Delete</Button>}
@@ -50,21 +51,21 @@ export function TransactionModal({ record, type = 'out', paid = true, onClose, o
           <Input label="Amount (₹) *" type="number" step="0.01" inputMode="decimal" data-autofocus {...form.bind('amount')} />
           <Input label={isPaid ? (out ? 'Date paid' : 'Date received') : 'Due date'} type="date" max={isPaid ? todayISO() : undefined} {...form.bind('date')} />
           <Select label="Category" {...form.bind('category')}>
-            <option value="">Choose…</option>
-            {[...new Set([...(out ? EXPENSE_CATEGORIES : INCOME_CATEGORIES), f.category].filter(Boolean))].map((c) => <option key={c}>{c}</option>)}
+            <option value="">{tr('Choose…')}</option>
+            {[...new Set([...(out ? EXPENSE_CATEGORIES : INCOME_CATEGORIES), f.category].filter(Boolean))].map((c) => <option key={c} value={c}>{tr(c)}</option>)}
           </Select>
           <Input label="What for" placeholder={out ? 'e.g. Office rent' : 'e.g. Referral bonus'} {...form.bind('title')} />
         </div>
         {isPaid && <ModePicker label={out ? 'Paid by' : 'Received by'} value={f.payment_mode} onChange={(m) => form.set('payment_mode', m)} error={form.errors.payment_mode?.[0]} />}
         {out && (record?.rolled
-          ? record.repeats !== 'none' && <p className="text-sm text-slate-600">This repeats. The next bill is already in Bills to pay; change or stop the repeat there.</p>
+          ? record.repeats !== 'none' && <p className="text-sm text-slate-600">{tr('This repeats. The next bill is already in Bills to pay; change or stop the repeat there.')}</p>
           : <Segmented label="Repeats" options={[{ value: 'none', label: 'No' }, { value: 'monthly', label: 'Monthly' }, { value: 'yearly', label: 'Yearly' }]} value={f.repeats} onChange={(v) => form.set('repeats', v)} />)}
         <details className="text-sm" open={!!(record && (record.party || record.client_id || record.notes))}>
-          <summary className="py-1 font-medium text-slate-600 hover:text-slate-900">Add person, client or notes</summary>
+          <summary className="py-1 font-medium text-slate-600 hover:text-slate-900">{tr('Add person, client or notes')}</summary>
           <div className="mt-2 grid gap-3 sm:grid-cols-2">
             <Input label={out ? 'Paid to' : 'Received from'} {...form.bind('party')} />
             <Select label="Related client" {...form.bind('client_id')}>
-              <option value="">None</option>
+              <option value="">{tr('None')}</option>
               {clients.data?.map((c) => <option key={c.id} value={c.id}>{clientName(c)}</option>)}
             </Select>
             <Textarea className="sm:col-span-2" label="Notes" rows={2} {...form.bind('notes')} />
@@ -81,11 +82,11 @@ export function PayBillModal({ bill, onClose }) {
   const form = useForm({ amount: bill.amount, paid_on: todayISO(), payment_mode: 'upi' })
   const [busy, run] = useSubmit(form, toast)
   return (
-    <Modal onClose={onClose} size="sm" title={`Pay ${bill.title}`}
-      onSubmit={() => run(() => api.post(`/transactions/${bill.id}/pay`, form.values), `${bill.title} paid`, onClose)}
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" loading={busy}>Mark {money(form.values.amount)} paid</Button></>}>
+    <Modal onClose={onClose} size="sm" title={tr('Pay {name}', { name: bill.title })}
+      onSubmit={() => run(() => api.post(`/transactions/${bill.id}/pay`, form.values), tr('{name} paid', { name: bill.title }), onClose)}
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" loading={busy}>{tr('Mark {amount} paid', { amount: money(form.values.amount) })}</Button></>}>
       <div className="space-y-4">
-        <p className="text-sm text-slate-600">{bill.party ? `To ${bill.party}. ` : ''}Due {fmtDate(bill.due_on)}, {dueText(bill.due_on)}.</p>
+        <p className="text-sm text-slate-600">{bill.party && `${tr('To {name}', { name: bill.party })}. `}{tr('Due {date}', { date: fmtDate(bill.due_on) })}, {dueText(bill.due_on)}.</p>
         <div className="grid grid-cols-2 gap-3">
           <Input label="Amount paid (₹)" type="number" step="0.01" inputMode="decimal" {...form.bind('amount')} />
           <Input label="Date paid" type="date" max={todayISO()} {...form.bind('paid_on')} />
@@ -112,17 +113,17 @@ export function UdhariModal({ person, entry, type = 'gave', amount = '', onClose
 
   const save = () => run(
     () => entry ? api.put(`/udhari/entries/${entry.id}`, f) : api.post('/udhari/entries', { ...f, person_id: known?.id }),
-    entry ? 'Changes saved' : `${money(f.amount)} ${gave ? 'given to' : 'received from'} ${known?.name || f.name}`,
+    entry ? 'Changes saved' : tr(gave ? '{amount} given to {name}' : '{amount} received from {name}', { amount: money(f.amount), name: known?.name || f.name }),
     (res) => { onSaved?.(res); onClose() },
   )
 
   return (
-    <Modal onClose={onClose} onSubmit={save} title={entry ? 'Edit udhari entry' : person ? `Udhari with ${person.name}` : 'Add udhari'}
+    <Modal onClose={onClose} onSubmit={save} title={entry ? 'Edit udhari entry' : person ? tr('Udhari with {name}', { name: person.name }) : 'Add udhari'}
       footer={
         <>
           {entry && <Button variant="dangerGhost" className="mr-auto" onClick={() => open('deleteEntry', { entry, onDone: onClose })}>Delete</Button>}
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button type="submit" loading={busy}>{entry ? 'Save changes' : gave ? `You gave ${money(f.amount)}` : `You got ${money(f.amount)}`}</Button>
+          <Button type="submit" loading={busy}>{entry ? 'Save changes' : tr(gave ? 'You gave {amount}' : 'You got {amount}', { amount: money(f.amount) })}</Button>
         </>
       }>
       <div className="space-y-4">
@@ -150,14 +151,14 @@ export function UdhariModal({ person, entry, type = 'gave', amount = '', onClose
   )
 }
 
-export const balanceText = (b) => (b > 0 ? `Owes you ${money(b)}` : b < 0 ? `You owe ${money(-b)}` : 'Settled')
+export const balanceText = (b) => (b === 0 ? tr('Settled') : tr(b > 0 ? 'Owes you {amount}' : 'You owe {amount}', { amount: money(Math.abs(b)) }))
 
 export function PersonModal({ person, onClose }) {
   const toast = useToast()
   const form = useForm({ name: person.name, mobile: person.mobile || '', settle_on: person.settle_on || '', notes: person.notes || '' })
   const [busy, run] = useSubmit(form, toast)
   return (
-    <Modal onClose={onClose} size="sm" title={`Edit ${person.name}`}
+    <Modal onClose={onClose} size="sm" title={tr('Edit {name}', { name: person.name })}
       onSubmit={() => run(() => api.put(`/udhari/people/${person.id}`, form.values), 'Changes saved', onClose)}
       footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" loading={busy}>Save changes</Button></>}>
       <div className="space-y-3">
@@ -179,7 +180,7 @@ export function BalanceModal({ balance, onClose }) {
       onSubmit={() => run(() => api.post('/money/balance', form.values), 'Balance updated', onClose)}
       footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" loading={busy}>Save balance</Button></>}>
       <div className="space-y-3">
-        <p className="text-sm text-slate-600">Enter what you have right now. From here on, every payment, expense and udhari you record updates it.</p>
+        <p className="text-sm text-slate-600">{tr('Enter what you have right now. From here on, every payment, expense and udhari you record updates it.')}</p>
         <Input label="Cash in hand (₹)" type="number" step="0.01" inputMode="decimal" {...form.bind('cash')} />
         <Input label="Bank and UPI (₹)" type="number" step="0.01" inputMode="decimal" {...form.bind('bank')} />
       </div>

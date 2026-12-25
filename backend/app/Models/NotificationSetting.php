@@ -14,7 +14,7 @@ class NotificationSetting extends Model
     ];
 
     protected $fillable = [
-        'user_id', 'owner_mobile', 'notify_time', 'reminders_enabled', 'weekly_enabled', 'monthly_enabled',
+        'user_id', 'owner_mobile', 'notify_time', 'reminders_enabled', 'daily_enabled', 'weekly_enabled', 'monthly_enabled',
         'short_offsets', 'yearly_offsets', 'overdue_repeat_days', 'templates',
     ];
 
@@ -22,6 +22,7 @@ class NotificationSetting extends Model
     {
         return [
             'reminders_enabled' => 'boolean',
+            'daily_enabled' => 'boolean',
             'weekly_enabled' => 'boolean',
             'monthly_enabled' => 'boolean',
             'short_offsets' => 'array',

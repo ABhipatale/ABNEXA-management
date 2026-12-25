@@ -1,12 +1,19 @@
 -- Brings an older live database up to date. Only adds tables, columns and indexes; deletes no records.
 -- MariaDB only (Hostinger uses it). Safe to run again, and safe if part of it was already done.
--- Replaces upgrade_partial_payments.sql + upgrade_money.sql. Export a backup first.
+-- This is the only file a live site needs: it covers partial payments, project instalments, hosting details,
+-- the daily SMS and the cashbook, so the other upgrade_*.sql files are not needed. Export a backup first.
 ALTER TABLE payments ADD INDEX IF NOT EXISTS payments_subscription_id_index (subscription_id);
 ALTER TABLE payments DROP INDEX IF EXISTS payments_subscription_id_due_date_unique;
 ALTER TABLE payments ADD INDEX IF NOT EXISTS payments_subscription_id_due_date_index (subscription_id, due_date);
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS is_partial TINYINT(1) NOT NULL DEFAULT 0 AFTER status;
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS balance_of_id BIGINT UNSIGNED NULL AFTER is_partial;
 ALTER TABLE payments ADD CONSTRAINT payments_balance_of_id_foreign FOREIGN KEY IF NOT EXISTS (balance_of_id) REFERENCES payments (id) ON DELETE SET NULL;
+
+ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS milestones JSON NULL AFTER anchor_day;
+ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS domain VARCHAR(190) NULL AFTER description;
+ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS provider VARCHAR(120) NULL AFTER domain;
+ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS cost_price DECIMAL(12,2) NULL AFTER amount;
+ALTER TABLE notification_settings ADD COLUMN IF NOT EXISTS daily_enabled TINYINT(1) NOT NULL DEFAULT 1 AFTER reminders_enabled;
 
 CREATE TABLE IF NOT EXISTS transactions (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -74,6 +81,9 @@ ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS resumed_on DATE NULL AFTER ne
 INSERT INTO migrations (migration, batch)
   SELECT '2026_12_24_000001_add_partial_payments_to_payments_table', b FROM (SELECT COALESCE(MAX(batch), 0) + 1 AS b FROM migrations) x
   WHERE NOT EXISTS (SELECT 1 FROM migrations WHERE migration = '2026_12_24_000001_add_partial_payments_to_payments_table');
+INSERT INTO migrations (migration, batch)
+  SELECT '2026_12_24_000002_add_projects_hosting_daily_summary', b FROM (SELECT COALESCE(MAX(batch), 0) + 1 AS b FROM migrations) x
+  WHERE NOT EXISTS (SELECT 1 FROM migrations WHERE migration = '2026_12_24_000002_add_projects_hosting_daily_summary');
 INSERT INTO migrations (migration, batch)
   SELECT '2026_12_25_000001_create_money_tables', b FROM (SELECT COALESCE(MAX(batch), 0) + 1 AS b FROM migrations) x
   WHERE NOT EXISTS (SELECT 1 FROM migrations WHERE migration = '2026_12_25_000001_create_money_tables');

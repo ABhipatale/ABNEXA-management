@@ -123,7 +123,7 @@ CREATE TABLE `migrations` (
   `migration` varchar(255) NOT NULL,
   `batch` int(11) NOT NULL,
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=15 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=16 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `notification_logs`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
@@ -156,6 +156,7 @@ CREATE TABLE `notification_settings` (
   `owner_mobile` varchar(20) DEFAULT NULL,
   `notify_time` varchar(5) NOT NULL DEFAULT '09:00',
   `reminders_enabled` tinyint(1) NOT NULL DEFAULT 1,
+  `daily_enabled` tinyint(1) NOT NULL DEFAULT 1,
   `weekly_enabled` tinyint(1) NOT NULL DEFAULT 1,
   `monthly_enabled` tinyint(1) NOT NULL DEFAULT 1,
   `channel` varchar(20) NOT NULL DEFAULT 'sms',
@@ -342,13 +343,17 @@ CREATE TABLE `subscriptions` (
   `service_id` bigint(20) unsigned NOT NULL,
   `title` varchar(255) NOT NULL,
   `description` text DEFAULT NULL,
+  `domain` varchar(190) DEFAULT NULL,
+  `provider` varchar(120) DEFAULT NULL,
   `start_date` date NOT NULL,
   `end_date` date DEFAULT NULL,
   `amount` decimal(12,2) NOT NULL,
+  `cost_price` decimal(12,2) DEFAULT NULL,
   `payment_type` varchar(20) NOT NULL DEFAULT 'recurring',
   `billing_frequency` varchar(20) NOT NULL DEFAULT 'monthly',
   `custom_interval_days` int(10) unsigned DEFAULT NULL,
   `anchor_day` tinyint(3) unsigned DEFAULT NULL,
+  `milestones` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`milestones`)),
   `next_due_date` date DEFAULT NULL,
   `resumed_on` date DEFAULT NULL,
   `status` varchar(20) NOT NULL DEFAULT 'active',
@@ -484,7 +489,8 @@ INSERT INTO `migrations` VALUES
 (11,'2026_11_13_000007_create_service_activities_table',1),
 (12,'2026_11_13_000008_create_notification_tables',1),
 (13,'2026_12_24_000001_add_partial_payments_to_payments_table',1),
-(14,'2026_12_25_000001_create_money_tables',1);
+(14,'2026_12_24_000002_add_projects_hosting_daily_summary',1),
+(15,'2026_12_25_000001_create_money_tables',1);
 /*!40000 ALTER TABLE `migrations` ENABLE KEYS */;
 UNLOCK TABLES;
 COMMIT;
@@ -498,4 +504,4 @@ SET AUTOCOMMIT=@OLD_AUTOCOMMIT;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*M!100616 SET NOTE_VERBOSITY=@OLD_NOTE_VERBOSITY */;
 
-INSERT INTO users (name,email,mobile,password,created_at,updated_at) VALUES ('Owner','admin@abnexa.test','','$2y$12$ax/vHsIWl9fUP09WIliZK.ZQ2LAJe1YqCFfYZIbAmsTQ6qJLA/oSK',NOW(),NOW());
+INSERT INTO users (name,email,mobile,password,created_at,updated_at) VALUES ('Owner','admin@abnexa.test','','$2y$12$UsQkwM/qxJEQt1QoyOQls.T5vxhT9ygLZXTQTuoVc3rvWNgUa7zZm',NOW(),NOW());

@@ -91,6 +91,9 @@ class BillingService
         }
 
         $newest = $this->newestCycle($s);
+        if ($s->hasMilestones()) {
+            return $s->payments()->where('status', '!=', 'cancelled')->exists() ? 0 : $this->createMilestonePayments($s);
+        }
         if (! $s->isRecurring()) {
             if ($newest) {
                 return 0;
@@ -141,6 +144,36 @@ class BillingService
         return $created;
     }
 
+    /** Project instalments: one bill per milestone (e.g. advance, delivery, go-live). Returns how many were created. */
+    private function createMilestonePayments(Subscription $s): int
+    {
+        return DB::transaction(function () use ($s) {
+            Subscription::whereKey($s->id)->lockForUpdate()->first();
+            if ($s->payments()->where('status', '!=', 'cancelled')->lockForUpdate()->exists()) {
+                return 0;
+            }
+            foreach ($s->milestones as $m) {
+                $this->reminders->schedule(Payment::create([
+                    'subscription_id' => $s->id,
+                    'client_id' => $s->client_id,
+                    'amount' => round((float) $m['amount'], 2),
+                    'due_date' => $m['due_date'],
+                    'period_label' => $m['label'],
+                    'status' => 'pending',
+                ]));
+            }
+            $this->followOpenBill($s);
+
+            return count($s->milestones);
+        });
+    }
+
+    /** One-time work: next_due_date is the earliest bill still open. */
+    public function followOpenBill(Subscription $s): void
+    {
+        $s->update(['next_due_date' => $s->payments()->pending()->orderBy('due_date')->first()?->due_date->toDateString()]);
+    }
+
     /** The latest cycle's main bill, whatever its status. */
     public function newestCycle(Subscription $s): ?Payment
     {
@@ -150,6 +183,9 @@ class BillingService
     /** The plan's price or due date was edited: apply it to the newest bill. Older unpaid bills keep their own amount. */
     public function syncPendingPayment(Subscription $s): void
     {
+        if ($s->hasMilestones()) {
+            return; // every instalment keeps its own amount and date
+        }
         $newest = $this->newestCycle($s);
         if (! $newest || $newest->status !== 'pending' || ! $s->next_due_date) {
             return;
@@ -264,7 +300,9 @@ class BillingService
     {
         if ($sub->isRecurring()) {
             $this->ensureNextPayment($sub);
-        } elseif ($sub->status === 'active' && ! $sub->payments()->pending()->exists()) {
+        } elseif ($sub->payments()->pending()->exists()) {
+            $this->followOpenBill($sub); // other instalments are still open
+        } elseif ($sub->status === 'active') {
             $sub->update([
                 'next_due_date' => null,
                 'status' => $sub->payments()->paid()->exists() ? 'completed' : 'cancelled',
