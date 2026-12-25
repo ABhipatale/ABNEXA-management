@@ -3,7 +3,7 @@ import { Download, MessageCircle, Share2 } from 'lucide-react'
 import { useFetch } from '../lib/hooks'
 import { clientName, money } from '../lib/format'
 import { buildMessage, buildPdf, buildStatement, canSharePdf, downloadBlob, pdfFileName, waLink, waNumber } from '../lib/whatsapp'
-import { Button, Modal, Spinner, Textarea, useToast } from './ui'
+import { Button, ErrorBox, Modal, Segmented, Spinner, Textarea, useToast } from './ui'
 
 /**
  * Send a customer their amounts (total / paid / remaining) plus a PDF statement over WhatsApp,
@@ -12,7 +12,7 @@ import { Button, Modal, Spinner, Textarea, useToast } from './ui'
 export default function WhatsAppModal({ clientId, payment, onClose }) {
   const open = !!clientId
   const toast = useToast()
-  const { data, loading } = useFetch(open ? `/clients/${clientId}` : null)
+  const { data, error, reload } = useFetch(open ? `/clients/${clientId}` : null, undefined, { live: false })
   const [scope, setScope] = useState('all')
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -47,7 +47,7 @@ export default function WhatsAppModal({ clientId, payment, onClose }) {
     try {
       await navigator.clipboard?.writeText(text).catch(() => {})
       await navigator.share({ files: [file], text })
-      toast('Shared — pick the customer in WhatsApp and send')
+      toast('Shared. Pick the customer in WhatsApp and send')
       onClose()
     } catch (e) {
       if (e.name !== 'AbortError') toast(`Could not share: ${e.message}`, 'error')
@@ -57,7 +57,7 @@ export default function WhatsAppModal({ clientId, payment, onClose }) {
   const openChat = () => {
     downloadBlob(file, file.name)
     window.open(waLink(phone, text), '_blank', 'noopener')
-    toast('PDF downloaded — attach it in the WhatsApp chat, then send')
+    toast('PDF downloaded. Attach it in the WhatsApp chat, then send')
   }
 
   return (
@@ -69,35 +69,28 @@ export default function WhatsAppModal({ clientId, payment, onClose }) {
           <Button icon={MessageCircle} disabled={!phone || !file} onClick={openChat}>Open chat{phone ? ` (${phone})` : ''}</Button>
         </div>
       )}>
-      {!ready || loading ? <Spinner /> : (
+      {error ? <ErrorBox error={error} onRetry={reload} /> : !ready ? <Spinner /> : (
         <div className="space-y-4">
-          <div className="rounded-xl bg-slate-50 p-3 text-sm">
+          <div className="rounded-lg bg-slate-50 p-3 text-sm">
             <div className="font-medium text-slate-900">{clientName(data.client)}</div>
             <div className="text-slate-500">
-              To: {phone ? `+${waNumber(phone)}` : <span className="text-red-600">no WhatsApp or mobile number saved</span>}
-              {' · '}From: your WhatsApp {data.issuer.whatsapp && `(${data.issuer.whatsapp})`}
+              To: {phone ? `+${waNumber(phone)}` : <span className="text-red-700">no WhatsApp or mobile number saved</span>}
+              {', '}from your WhatsApp {data.issuer.whatsapp && `(${data.issuer.whatsapp})`}
             </div>
           </div>
 
-          {payment && (
-            <div className="grid grid-cols-2 gap-2">
-              {[['payment', 'This payment only'], ['all', 'Full client statement']].map(([k, l]) => (
-                <button key={k} type="button" onClick={() => setScope(k)}
-                  className={`rounded-lg border px-3 py-2 text-sm font-medium ${scope === k ? 'border-brand bg-brand-50 text-brand-600' : 'border-slate-200 text-slate-600'}`}>{l}</button>
-              ))}
-            </div>
-          )}
+          {payment && <Segmented label="Send" value={scope} onChange={setScope} options={[{ value: 'payment', label: 'This payment only' }, { value: 'all', label: 'Full statement' }]} />}
 
           <div className="grid grid-cols-3 gap-2 text-center">
-            {[['Total', st.total, 'text-slate-900'], ['Paid', st.paid, 'text-emerald-600'], ['Remaining', st.remaining, 'text-amber-600']].map(([l, v, cls]) => (
-              <div key={l} className="rounded-lg border border-slate-100 p-2">
+            {[['Total', st.total, 'text-slate-900'], ['Paid', st.paid, 'text-emerald-700'], ['Remaining', st.remaining, 'text-slate-900']].map(([l, v, cls]) => (
+              <div key={l} className="rounded-lg border border-slate-200 p-2">
                 <div className="text-xs text-slate-500">{l}</div>
                 <div className={`font-semibold tabular-nums ${cls}`}>{money(v)}</div>
               </div>
             ))}
           </div>
 
-          <Textarea label="Message (you can edit it)" rows={10} value={text} onChange={(e) => setText(e.target.value)} />
+          <Textarea label="Message" rows={10} value={text} onChange={(e) => setText(e.target.value)} />
 
           <p className="text-xs text-slate-500">
             {shareable

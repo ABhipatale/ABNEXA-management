@@ -4,8 +4,9 @@ namespace App\Services;
 
 use App\Models\Client;
 use App\Models\Payment;
-use App\Models\ServiceActivity;
 use App\Models\Subscription;
+use App\Models\Transaction;
+use App\Models\UdhariPerson;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 
@@ -14,6 +15,8 @@ use Illuminate\Support\Collection;
  */
 class StatsService
 {
+    public function __construct(private MoneyService $money) {}
+
     public function collected(?Carbon $from = null, ?Carbon $to = null, array $where = []): float
     {
         return (float) $this->paidQuery($from, $to)->where($where)->sum('amount');
@@ -71,109 +74,61 @@ class StatsService
         }), 2);
     }
 
+    /** Client payments received in each of the last $count months, oldest first, empty months included. */
+    public function revenueByMonth(int $count): Collection
+    {
+        $from = today()->startOfMonth()->subMonthsNoOverflow($count - 1);
+        $paid = $this->paidQuery($from, today()->endOfMonth())->get(['amount', 'paid_at'])->groupBy(fn ($p) => $p->paid_at->format('Y-m'));
+
+        return collect(range(0, $count - 1))->map(function ($i) use ($from, $paid) {
+            $m = $from->copy()->addMonthsNoOverflow($i);
+
+            return ['label' => $m->format('M'), 'revenue' => (float) ($paid->get($m->format('Y-m'))?->sum('amount') ?? 0)];
+        });
+    }
+
+    /** What the owner needs on opening the app: this month, what is late, what is coming, what just happened. */
     public function dashboard(): array
     {
         $today = today();
-        $monthStart = $today->copy()->startOfMonth();
-        $yearStart = $today->copy()->startOfYear();
-        $mrr = $this->mrr();
-        $methods = $this->methodBreakdown();
-
-        // Charts -----------------------------------------------------------------
-        $monthly = collect(range(11, 0))->map(function ($i) use ($today) {
-            $m = $today->copy()->startOfMonth()->subMonthsNoOverflow($i);
-
-            return [
-                'label' => $m->format('M y'),
-                'revenue' => $this->collected($m, $m->copy()->endOfMonth()),
-            ];
-        })->values();
-
-        $yearly = collect(range(4, 0))->map(fn ($i) => [
-            'label' => (string) ($today->year - $i),
-            'revenue' => $this->collected(
-                Carbon::create($today->year - $i, 1, 1),
-                Carbon::create($today->year - $i, 12, 31)
-            ),
-        ])->values();
-
-        // Expected (due) vs collected per month, last 6 months.
-        $collection = collect(range(5, 0))->map(function ($i) use ($today) {
-            $m = $today->copy()->startOfMonth()->subMonthsNoOverflow($i);
-            $expected = (float) Payment::whereIn('status', ['pending', 'paid'])
-                ->whereBetween('due_date', [$m->toDateString(), $m->copy()->endOfMonth()->toDateString()])
-                ->sum('amount');
-
-            return ['label' => $m->format('M'), 'expected' => $expected, 'collected' => $this->collected($m, $m->copy()->endOfMonth())];
-        })->values();
-
-        $upcoming = Payment::pending()->with('client:id,name,business_name', 'subscription:id,title,billing_frequency')
-            ->whereBetween('due_date', [$today->toDateString(), $today->copy()->addDays(30)->toDateString()])
-            ->orderBy('due_date')->get();
-
-        $expiring = Subscription::with('client:id,name,business_name')
-            ->where('status', 'active')->whereNotNull('end_date')
-            ->whereBetween('end_date', [$today->toDateString(), $today->copy()->addDays(30)->toDateString()])
-            ->orderBy('end_date')->get();
+        $trendFrom = $today->copy()->startOfMonth()->subMonthsNoOverflow(5);
+        $months = collect($this->money->byMonth($trendFrom, $today))->keyBy('key');
+        $with = ['client:id,name,business_name,mobile,whatsapp', 'subscription:id,title,billing_frequency'];
+        $promised = UdhariPerson::withBalance()->whereNotNull('settle_on')->whereDate('settle_on', '<=', $today)->orderBy('settle_on')->get()
+            ->filter(fn ($p) => $p->balance() != 0)->take(6)
+            ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'mobile' => $p->mobile, 'settle_on' => $p->settle_on->toDateString(), 'balance' => $p->balance()]);
 
         return [
-            'stats' => [
-                'total_clients' => Client::count(),
+            'month' => $this->money->totals($today->copy()->startOfMonth(), $today),
+            'balance' => $this->money->balance(),
+            'trend' => collect(range(0, 5))->map(function ($i) use ($trendFrom, $months) {
+                $m = $trendFrom->copy()->addMonthsNoOverflow($i);
+
+                return ['label' => $m->format('M'), 'income' => 0.0, 'expense' => 0.0, 'profit' => 0.0, ...collect($months->get($m->format('Y-m')))->except('label', 'key')];
+            }),
+            'revenue' => $this->revenueByMonth(12),
+            'methods' => collect($this->methodBreakdown())->only('online', 'offline'),
+            'dues' => $this->pending(),
+            'bills' => $this->money->bills(),
+            'udhari' => $this->money->udhari(),
+            'late' => [
+                'dues' => Payment::overdue()->with($with)->orderBy('due_date')->limit(6)->get(),
+                'bills' => Transaction::unpaid()->where('type', 'out')->whereDate('due_on', '<=', $today)->orderBy('due_on')->limit(6)->get(),
+                'udhari' => $promised->values(),
+            ],
+            'coming' => [
+                'dues' => Payment::pending()->with($with)->whereDate('due_date', '>=', $today)->whereDate('due_date', '<=', $today->copy()->addDays(14))->orderBy('due_date')->limit(8)->get(),
+                'bills' => Transaction::unpaid()->where('type', 'out')->whereDate('due_on', '>', $today)->whereDate('due_on', '<=', $today->copy()->addDays(14))->orderBy('due_on')->limit(8)->get(),
+            ],
+            'expiring' => Subscription::with('client:id,name,business_name')->where('status', 'active')->whereNotNull('end_date')
+                ->whereDate('end_date', '<=', $today->copy()->addDays(30))->orderBy('end_date')->limit(6)->get(),
+            'recent' => $this->money->rows($today->copy()->subDays(60), $today)->take(8)->values(),
+            'business' => [
                 'active_clients' => Client::where('is_active', true)->count(),
                 'active_services' => Subscription::where('status', 'active')->count(),
-                'mrr' => $mrr,
-                'arr' => round($mrr * 12, 2),
-                'revenue_this_year' => $this->collected($yearStart, $today),
-                'revenue_this_month' => $this->collected($monthStart, $today),
-                'total_collected' => $this->collected(),
-                'todays_collection' => $this->collected($today, $today),
-                'upcoming_renewals_count' => $upcoming->count(),
-                'upcoming_renewals_amount' => (float) $upcoming->sum('amount'),
-                'expiring_count' => $expiring->count(),
-                'online_revenue' => $methods['online'],
-                'offline_revenue' => $methods['offline'],
-                ...$this->pending(),
+                'mrr' => $this->mrr(),
             ],
-            'charts' => ['monthly' => $monthly, 'yearly' => $yearly, 'collection' => $collection],
-            'upcoming_renewals' => $upcoming->take(8)->values(),
-            'overdue' => Payment::overdue()->with('client:id,name,business_name', 'subscription:id,title')->orderBy('due_date')->limit(8)->get(),
-            'top_dues' => $this->topDues(),
-            'expiring_services' => $expiring->take(8)->values(),
-            'recent_activities' => $this->recentActivity(),
         ];
-    }
-
-    /** Clients who owe the most: remaining and overdue amounts, most overdue first. */
-    private function topDues(int $limit = 6): Collection
-    {
-        return Payment::pending()->with('client:id,name,business_name')->get()
-            ->groupBy('client_id')
-            ->map(fn ($g) => [
-                'client_id' => $g->first()->client_id,
-                'client' => $g->first()->client->display_name,
-                'remaining' => (float) $g->sum('amount'),
-                'overdue' => (float) $g->filter(fn ($p) => $p->due_date->lt(today()))->sum('amount'),
-                'items' => $g->count(),
-                'oldest_due' => $g->min(fn ($p) => $p->due_date->toDateString()),
-            ])
-            ->sortBy([['overdue', 'desc'], ['remaining', 'desc']])
-            ->take($limit)->values();
-    }
-
-    private function recentActivity(): Collection
-    {
-        $work = ServiceActivity::with('client:id,name,business_name')->latest('activity_date')->latest('id')->limit(8)->get()
-            ->map(fn ($a) => [
-                'kind' => 'work', 'date' => $a->activity_date->toDateString(), 'title' => $a->title,
-                'client' => $a->client->display_name, 'status' => $a->status, 'client_id' => $a->client_id,
-            ]);
-        $paid = Payment::paid()->with('client:id,name,business_name', 'subscription:id,title')->latest('paid_at')->latest('id')->limit(8)->get()
-            ->map(fn ($p) => [
-                'kind' => 'payment', 'date' => $p->paid_at->toDateString(), 'title' => 'Payment received · '.$p->subscription->title,
-                'client' => $p->client->display_name, 'amount' => (float) $p->amount, 'client_id' => $p->client_id,
-            ]);
-
-        return $work->concat($paid)->sortByDesc('date')->take(10)->values();
     }
 
     // Reports --------------------------------------------------------------------
@@ -200,15 +155,19 @@ class StatsService
             ])->values(),
             'pending' => Payment::pending()->with('client:id,name,business_name', 'subscription:id,title')->orderBy('due_date')->get()
                 ->map(fn ($p) => [
-                    'key' => (string) $p->id, 'label' => $p->client->display_name.' · '.$p->subscription->title,
+                    'key' => (string) $p->id, 'label' => $p->client->display_name.', '.$p->subscription->title,
                     'due_date' => $p->due_date->toDateString(), 'status' => $p->display_status, 'revenue' => (float) $p->amount, 'count' => 1,
                 ])->values(),
+            'profit' => collect($this->money->byMonth($from, $to))->map(fn ($m) => $m + ['count' => null, 'revenue' => $m['profit']]),
+            'expenses' => Transaction::where('type', 'out')->whereDate('paid_on', '>=', $from)->whereDate('paid_on', '<=', $to)->get()
+                ->groupBy('category')->map(fn ($g, $k) => ['key' => $k, 'label' => $k, 'count' => $g->count(), 'revenue' => (float) $g->sum('amount')])
+                ->sortByDesc('revenue')->values(),
             default => abort(404, 'Unknown report'),
         };
 
         return [
             'type' => $type, 'from' => $from->toDateString(), 'to' => $to->toDateString(),
-            'total' => $type === 'pending' ? (float) $rows->sum('revenue') : $total,
+            'total' => in_array($type, ['pending', 'profit', 'expenses']) ? round((float) $rows->sum('revenue'), 2) : $total,
             'rows' => $rows,
             'methods' => $this->methodBreakdown($from, $to),
         ];
@@ -249,11 +208,13 @@ class StatsService
         $paid = $this->paidQuery($from, $to)->with('subscription:id,billing_frequency')->get();
         $yearlyColl = (float) $paid->filter(fn ($x) => $x->subscription->billing_frequency === 'yearly')->sum('amount');
         $monthlyColl = (float) $paid->filter(fn ($x) => $x->subscription->billing_frequency === 'monthly')->sum('amount');
+        $t = $this->money->totals($from, $to);
         $renew = Payment::pending()->whereBetween('due_date', [$now->copy()->startOfMonth()->toDateString(), $now->copy()->endOfMonth()->toDateString()]);
 
         $message = implode("\n", [
             "Abnexa monthly summary - {$from->format('F Y')}",
-            'Total income: '.$this->inr($this->collected($from, $to)),
+            'Client payments: '.$this->inr($t['clients']).' | Other income: '.$this->inr($t['other_income']),
+            'Expenses: '.$this->inr($t['expense']).' | Profit: '.$this->inr($t['profit']),
             'Monthly plans: '.$this->inr($monthlyColl).' | Yearly plans: '.$this->inr($yearlyColl),
             'Online: '.$this->inr($m['online']).' | Offline: '.$this->inr($m['offline']),
             "Pending: {$p['pending_count']} ({$this->inr($p['pending_total'])})",

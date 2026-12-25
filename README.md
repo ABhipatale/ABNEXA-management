@@ -1,6 +1,6 @@
 # Abnexa ServiceHub
 
-Client, subscription, payment, reminder and work-history manager.
+Runs the money side of a small business: clients and their bills, expenses, udhari, cash and bank balance, reminders and work history.
 **Laravel 12 (API, Sanctum) · MySQL · React 19 + Vite · Tailwind 4 · Recharts · Lucide · PWA**
 
 ```
@@ -54,18 +54,33 @@ TWILIO_SMS_FROM=+1…            # SMS sender
 ```
 Then **Settings → Send test message**. Note: SMS to Indian numbers generally needs DLT registration. To use MSG91/Fast2SMS instead, add a method in `app/Services/SmsGateway.php`.
 
-**WhatsApp to customers**: no API or setup needed, it uses your own WhatsApp (`BUSINESS_WHATSAPP=9689030201` in `.env` is printed on statements). On a client page press **WhatsApp statement**, or the WhatsApp icon on any payment row. You get an editable message (total, paid, remaining, overdue, pending list) and a PDF statement:
+**WhatsApp to customers**: no API or setup needed, it uses your own WhatsApp (`BUSINESS_WHATSAPP=9689030201` in `.env` is printed on statements). On a client page press **Statement**, or the WhatsApp icon on any bill. You get an editable message (total, paid, remaining, overdue, pending list) and a PDF statement:
 - **Share PDF + message** (phone): shares both at once; pick WhatsApp, then the customer.
 - **Open chat**: opens the customer's chat with the message filled in and downloads the PDF to attach.
 
-## How billing works
-- **Products & Services** = your catalogue. **Subscriptions** = a service assigned to a client with amount, frequency (monthly/quarterly/yearly/one-time/custom), next due date, end date, status.
-- Creating a subscription generates its first pending payment. Payments are **never auto-marked paid**: you confirm with method (online/offline), mode (cash/UPI/bank/other), date and amount. That creates a receipt (`ABX-YYYY-00001`), stops reminders, and generates the next payment from the *previous due date* (so the 15th stays the 15th; 31st clamps to month end).
-- All revenue/report figures come from confirmed (paid) payments only.
-- Clients/subscriptions with confirmed payments can't be deleted (to protect revenue history) — mark inactive/cancelled.
+## How the money works
+- **Everything opens on top of the page you are on.** Use **Add** (top right, or the middle button on a phone) or press Ctrl/Cmd + K to search and add from anywhere. Click any row to open it.
+- **Client bills.** The **Price list** is what you sell. **Client services** is what each client pays for: amount, how often, first due date, end date, status. Bills are made from that, one for **every** period that comes due, even if older ones are unpaid. Months while a service is paused are not billed.
+- **Receiving.** Nothing is marked paid automatically. You confirm the amount, date and mode, which creates a receipt (`ABX-YYYY-00001`). If you receive less, keep the rest as a balance or waive it. A bill you don't want to charge can be skipped.
+- **Money** is the cashbook: all money in and out by month, plus **Bills to pay** for your own rent, salaries and subscriptions. A bill can repeat monthly or yearly.
+- **Udhari** is money given to or taken from people. It changes your balance but not your profit.
+- **Balance** starts from the cash and bank amounts you enter once. Everything recorded after that updates it.
+- **Profit** = client payments + other income - paid expenses.
+- Clients and services with received payments can't be deleted. Mark them inactive or cancelled.
+
+## Updating a live site
+1. Back up the database (phpMyAdmin -> Export) and download a copy of the server's `.env` and `uploads` folder. Run `deploy/check_data.sql` and keep the result.
+2. Run `deploy/upgrade_all.sql` in phpMyAdmin (or `php artisan migrate --force` after step 3). It is safe to run twice, and the old app keeps working on the upgraded database.
+3. Extract `abnexa-backend-update.zip` (made by `deploy/build-backend-update.sh`) over the `managemant_laravel` folder. It holds no `.env`, `storage` or data. Don't use `build-backend-zip.sh` here: it is for a first install and writes a **new** `.env`.
+4. Extract `abnexa-frontend-hostinger.zip` over the web folder, keeping the live `config.js` if you changed it. Don't delete the old folder first: `uploads` is inside it.
+5. Run `deploy/check_data.sql` again and compare.
+
+**Never** import `abnexa_database_clean.sql` or `abnexa_database_demo.sql` on a live site, and never run `migrate:fresh`, `migrate:rollback` or `db:seed` there. They delete or overwrite data.
+
+The first visit after the update creates bills for any months that were missed before. Check **Dues** and skip the ones that don't apply.
 
 ## Tables
-`users, clients, services, subscriptions, payments, payment_reminders, reminder_logs, service_activities, notification_settings, notification_logs` (+ Sanctum tokens). Migrations in `backend/database/migrations`.
+`users, clients, services, subscriptions, payments, payment_reminders, reminder_logs, service_activities, notification_settings, notification_logs, transactions, udhari_people, udhari_entries, cash_balances` (+ Sanctum tokens). Migrations in `backend/database/migrations`.
 
 ## API (all under /api, Bearer token)
-`POST auth/login` · `GET dashboard` · `clients` · `services` · `subscriptions` (CRUD) · `payments` (list/edit/delete, `POST payments/{id}/pay`, `/remind`, `GET /receipt`) · `activities` · `notifications`, `notifications/history`, `PATCH reminders/{id}`, `POST reminders/{id}/resend` · `reports/{daily|weekly|monthly|yearly|client|service|method|pending}` · `settings`.
+`POST auth/login` · `GET dashboard` · `clients` · `services` · `subscriptions` (CRUD) · `payments` (list/edit/delete, `POST payments/{id}/pay`, `/remind`, `GET /receipt`) · `activities` · `notifications`, `notifications/history`, `PATCH reminders/{id}`, `POST reminders/{id}/resend` · `money`, `POST money/balance` · `transactions`, `POST transactions/{id}/pay` · `bills` · `udhari`, `udhari/people/{id}`, `udhari/entries` · `search?q=` · `reports/{profit|expenses|daily|weekly|monthly|yearly|client|service|method|pending}` · `settings`.

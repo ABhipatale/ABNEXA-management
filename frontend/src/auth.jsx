@@ -10,7 +10,7 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     if (getToken()) {
-      api.get('/auth/me').then(setUser).catch(() => setToken(null)).finally(() => setReady(true))
+      api.get('/auth/me').then(setUser).catch(() => { /* a 401 already signs out; a lost connection should not */ }).finally(() => setReady(true))
     }
     const out = () => setUser(null)
     window.addEventListener('abnexa:logout', out)

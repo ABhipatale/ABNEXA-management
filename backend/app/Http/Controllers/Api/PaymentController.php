@@ -68,7 +68,10 @@ class PaymentController extends Controller
         $payment->update($data);
         if ($dateChanged) {
             $this->reminders->schedule($payment);
-            $payment->subscription()->update(['next_due_date' => $data['due_date']]);
+            // The plan's next due date follows its newest bill only, not an older one being postponed.
+            if ($this->billing->newestCycle($payment->subscription)?->is($payment)) {
+                $payment->subscription->update(['next_due_date' => $data['due_date']]);
+            }
         }
 
         return $payment->fresh(['client', 'subscription']);
@@ -125,15 +128,11 @@ class PaymentController extends Controller
         return $this->reminders->send($reminder);
     }
 
+    /** Skip a bill, or waive the balance of a part-payment. It stays on record as cancelled. */
     public function destroy(Payment $payment)
     {
-        abort_unless($payment->status !== 'paid', 422, 'Confirmed payments cannot be deleted.');
-        if ($payment->balance_of_id && $payment->status === 'pending') {
-            $this->billing->waiveBalance($payment); // the rest is written off; the next cycle starts
-
-            return response()->noContent();
-        }
-        $payment->delete();
+        abort_if($payment->status === 'paid', 422, 'Confirmed payments cannot be deleted.');
+        $this->billing->skip($payment);
 
         return response()->noContent();
     }

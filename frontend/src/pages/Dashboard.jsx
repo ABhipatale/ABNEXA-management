@@ -1,206 +1,212 @@
-import { Link, useNavigate } from 'react-router-dom'
-import {
-  Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
-} from 'recharts'
-import {
-  AlertTriangle, Banknote, CalendarClock, CheckCircle2, CircleDollarSign, Clock, Globe, Hourglass, Plus, Repeat, Store, TrendingUp,
-  UserPlus, Users, Wrench, Zap,
-} from 'lucide-react'
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { CheckCircle2, MessageCircle } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { useActions } from '../lib/actions'
 import { useFetch } from '../lib/hooks'
-import { clientName, fmtDate, money, moneyCompact, relativeDue } from '../lib/format'
-import { Button, Card, CardHeader, Empty, ErrorBox, PageHeader, Spinner, StatCard, StatusBadge } from '../components/ui'
+import { clientName, daysFromToday, dueText, fmtDate, money, moneyCompact } from '../lib/format'
+import { waLink } from '../lib/whatsapp'
+import { Button, ButtonSlot, Card, CardHeader, Empty, ErrorBox, Figures, IconButton, IconSlot, Row, RowList, Spinner } from '../components/ui'
+import { MoneyList } from '../components/MoneyList'
 import PaymentCalendar from '../components/PaymentCalendar'
-import { useAuth } from '../auth'
 
-const GREEN = '#10b981'
+const GREEN = '#047857'
 const NAVY = '#0f172a'
-const tip = { contentStyle: { borderRadius: 12, border: '1px solid #e2e8f0', fontSize: 12 }, formatter: (v) => money(v) }
-const axis = { tick: { fontSize: 11, fill: '#94a3b8' }, axisLine: false, tickLine: false }
+const axis = { tick: { fontSize: 12, fill: '#64748b' }, axisLine: false, tickLine: false }
+const tip = { formatter: (v) => money(v), contentStyle: { borderRadius: 8, border: '1px solid #e2e8f0', fontSize: 13 } }
+
+function RevenueChart({ data }) {
+  return (
+    <Card>
+      <CardHeader title="Monthly revenue" subtitle="Client payments received, last 12 months" />
+      <div className="h-64 px-2 pb-3 pt-4 sm:px-3">
+        <ResponsiveContainer>
+          <AreaChart data={data} margin={{ top: 4, right: 12, left: 0, bottom: 0 }} accessibilityLayer>
+            <defs><linearGradient id="revenue" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={GREEN} stopOpacity={0.25} /><stop offset="100%" stopColor={GREEN} stopOpacity={0.02} /></linearGradient></defs>
+            <CartesianGrid vertical={false} stroke="#e2e8f0" />
+            <XAxis dataKey="label" {...axis} minTickGap={8} />
+            <YAxis {...axis} tickFormatter={moneyCompact} width={52} />
+            <Tooltip {...tip} />
+            <Area type="monotone" dataKey="revenue" name="Received" stroke={GREEN} strokeWidth={2.5} fill="url(#revenue)" isAnimationActive={false} />
+          </AreaChart>
+        </ResponsiveContainer>
+      </div>
+    </Card>
+  )
+}
+
+function MethodChart({ methods }) {
+  const parts = [{ name: 'Online', value: methods.online, color: GREEN }, { name: 'Offline', value: methods.offline, color: NAVY }]
+  const total = methods.online + methods.offline
+  return (
+    <Card>
+      <CardHeader title="Online vs offline" subtitle="All client payments received" />
+      {total === 0 ? <Empty title="No payments yet" /> : (
+        <div className="px-4 pb-4 pt-2 sm:px-5">
+          <div className="h-44">
+            <ResponsiveContainer>
+              <PieChart accessibilityLayer>
+                <Pie data={parts} dataKey="value" innerRadius={50} outerRadius={78} paddingAngle={methods.online && methods.offline ? 3 : 0} stroke="none" isAnimationActive={false}>
+                  {parts.map((p) => <Cell key={p.name} fill={p.color} />)}
+                </Pie>
+                <Tooltip {...tip} />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+          <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
+            {parts.map((p) => (
+              <div key={p.name}>
+                <dt className="flex items-center gap-1.5 text-slate-600"><span className="size-2.5 rounded-sm" style={{ background: p.color }} />{p.name} {Math.round((p.value / total) * 100)}%</dt>
+                <dd className="mt-0.5 font-medium tabular-nums">{money(p.value)}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
+    </Card>
+  )
+}
+
+const late = (iso) => <span className={daysFromToday(iso) < 0 ? 'font-medium text-red-700' : ''}>{dueText(iso)}</span>
+const rowActions = (button, icon) => <><ButtonSlot>{button}</ButtonSlot><IconSlot>{icon}</IconSlot></>
 
 export default function Dashboard() {
-  const { data, loading, error, reload } = useFetch('/dashboard')
-  const { user } = useAuth()
-  const nav = useNavigate()
-
-  if (loading && !data) return <Spinner />
+  const { data: d, loading, error, reload } = useFetch('/dashboard')
+  const { open } = useActions()
+  if (loading && !d) return <Spinner />
   if (error) return <ErrorBox error={error} onRetry={reload} />
-  const { stats: s, charts, upcoming_renewals, top_dues = [], expiring_services, recent_activities } = data
-  const hour = new Date().getHours()
-  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
-  const methodData = [{ name: 'Online', value: s.online_revenue }, { name: 'Offline', value: s.offline_revenue }]
+
+  const { month: m, balance, dues, bills, udhari, business } = d
+  const lateCount = d.late.dues.length + d.late.bills.length + d.late.udhari.length
+  const duesRow = (p) => (
+    <Row key={`d${p.id}`} onClick={() => open('receive', { payment: p })} hint="Receive this payment" title={clientName(p.client)} detail={p.subscription?.title}
+      amount={money(p.amount)} amountNote={late(p.due_date)}
+      actions={rowActions(
+        <Button size="sm" variant="moneyIn" onClick={() => open('receive', { payment: p })}>Receive</Button>,
+        <IconButton icon={MessageCircle} title={`Remind ${clientName(p.client)} on WhatsApp`} onClick={() => open('whatsapp', { clientId: p.client_id, payment: p })} />,
+      )} />
+  )
+  const billRow = (b) => (
+    <Row key={`b${b.id}`} onClick={() => open('payBill', { bill: b })} hint="Pay this bill" title={b.title} detail={b.party ? `Your bill, to ${b.party}` : 'Your bill'}
+      amount={money(b.amount)} amountNote={late(b.due_on)} actions={rowActions(<Button size="sm" variant="secondary" onClick={() => open('payBill', { bill: b })}>Pay</Button>)} />
+  )
+  const coming = [...d.coming.dues.map((p) => [p.due_date, duesRow(p)]), ...d.coming.bills.map((b) => [b.due_on, billRow(b)])].sort((a, b) => a[0].localeCompare(b[0]))
 
   return (
     <>
-      <PageHeader
-        title={`${greeting}, ${user.name.split(' ')[0]}`}
-        subtitle={s.overdue_count ? `${s.overdue_count} overdue payment${s.overdue_count > 1 ? 's' : ''} need attention (${money(s.overdue_total)}).` : 'You are all caught up — no overdue payments.'}
-        actions={
-          <>
-            <Button variant="secondary" icon={UserPlus} onClick={() => nav('/clients?new=1')}>Client</Button>
-            <Button variant="secondary" icon={Repeat} onClick={() => nav('/subscriptions?new=1')}>Subscription</Button>
-            <Button variant="secondary" icon={Wrench} onClick={() => nav('/work-history?new=1')}>Log work</Button>
-            <Button icon={Zap} onClick={() => nav('/payments?status=open')}>Record payment</Button>
-          </>
-        }
-      />
-
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
-        <StatCard title="Total clients" value={s.total_clients} sub={`${s.active_clients} active`} icon={Users} accent="navy" onClick={() => nav('/clients')} />
-        <StatCard title="Active services" value={s.active_services} icon={Repeat} accent="blue" onClick={() => nav('/subscriptions')} />
-        <StatCard title="Monthly recurring (MRR)" value={money(s.mrr)} sub={`ARR ${moneyCompact(s.arr)}`} icon={TrendingUp} />
-        <StatCard title="Revenue this year" value={money(s.revenue_this_year)} sub={`This month ${money(s.revenue_this_month)}`} icon={CircleDollarSign} />
-        <StatCard title="Total collected" value={money(s.total_collected)} icon={CheckCircle2} />
-        <StatCard title="Total remaining" value={money(s.pending_total)} sub={`${s.pending_count} open payments`} icon={Hourglass} accent="amber" onClick={() => nav('/dues')} />
-        <StatCard title="Overdue payments" value={money(s.overdue_total)} sub={`${s.overdue_count} payments`} icon={AlertTriangle} accent="red" onClick={() => nav('/dues')} />
-        <StatCard title="Today's collections" value={money(s.todays_collection)} icon={Banknote} />
-        <StatCard title="Upcoming renewals" value={s.upcoming_renewals_count} sub={`${money(s.upcoming_renewals_amount)} in 30 days`} icon={CalendarClock} accent="amber" onClick={() => nav('/renewals')} />
-        <StatCard title="Expiring services" value={s.expiring_count} sub="ending in 30 days" icon={Clock} accent="red" onClick={() => nav('/renewals')} />
-        <StatCard title="Online revenue" value={money(s.online_revenue)} icon={Globe} accent="violet" />
-        <StatCard title="Offline revenue" value={money(s.offline_revenue)} icon={Store} accent="blue" />
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold tracking-tight max-lg:sr-only">Home</h1>
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
+          <Button onClick={() => open('receive')}>Receive payment</Button>
+          <Button variant="secondary" onClick={() => open('expense')}>Add expense</Button>
+          <Button variant="secondary" onClick={() => open('udhari')}>Add udhari</Button>
+          <Button variant="secondary" onClick={() => open('client')}>Add client</Button>
+        </div>
       </div>
 
-      <div className="mt-5 grid gap-4 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <CardHeader title="Monthly revenue" subtitle="Collected over the last 12 months" />
-          <div className="h-64 p-3">
-            <ResponsiveContainer>
-              <AreaChart data={charts.monthly}>
-                <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={GREEN} stopOpacity={0.35} /><stop offset="100%" stopColor={GREEN} stopOpacity={0} /></linearGradient></defs>
-                <CartesianGrid vertical={false} stroke="#f1f5f9" />
-                <XAxis dataKey="label" {...axis} />
-                <YAxis {...axis} tickFormatter={moneyCompact} width={48} />
-                <Tooltip {...tip} />
-                <Area type="monotone" dataKey="revenue" name="Revenue" stroke={GREEN} strokeWidth={2.5} fill="url(#g)" />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-        </Card>
-        <Card>
-          <CardHeader title="Online vs offline" subtitle="All confirmed payments" />
-          <div className="h-64 p-3">
-            {s.total_collected === 0 ? <Empty title="No payments yet" /> : (
+      <div className="flex flex-col gap-4">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+          <Card className="flex min-w-0 flex-col">
+            <CardHeader title="This month" action={<Link to="/money" className="text-sm font-medium text-brand hover:underline">Open cashbook</Link>} />
+            <dl className="grid grid-cols-3 gap-3 px-4 pt-3 sm:px-5">
+              {[['Earned', m.clients + m.other_income, 'text-emerald-700'], ['Spent', m.expense, 'text-slate-900'], [m.profit < 0 ? 'Loss' : 'Profit', Math.abs(m.profit), m.profit < 0 ? 'text-red-700' : 'text-slate-900']].map(([l, v, cls]) => (
+                <div key={l}><dt className="text-[13px] text-slate-600">{l}</dt><dd className={`mt-0.5 text-lg font-semibold tabular-nums tracking-tight sm:text-2xl ${cls}`}>{money(v)}</dd></div>
+              ))}
+            </dl>
+            <div className="h-52 px-2 lg:h-auto lg:min-h-52 lg:flex-1 pb-3 pt-4 sm:px-3">
               <ResponsiveContainer>
-                <PieChart>
-                  <Pie data={methodData} dataKey="value" innerRadius={55} outerRadius={85} paddingAngle={3} stroke="none">
-                    <Cell fill={GREEN} /><Cell fill={NAVY} />
-                  </Pie>
-                  <Tooltip {...tip} />
-                  <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
-                </PieChart>
+                <BarChart data={d.trend} barGap={2} accessibilityLayer>
+                  <CartesianGrid vertical={false} stroke="#e2e8f0" />
+                  <XAxis dataKey="label" tick={{ fontSize: 12, fill: '#64748b' }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fontSize: 12, fill: '#64748b' }} axisLine={false} tickLine={false} tickFormatter={moneyCompact} width={52} />
+                  <Tooltip formatter={(v) => money(v)} cursor={{ fill: '#f1f5f9' }} contentStyle={{ borderRadius: 8, border: '1px solid #e2e8f0', fontSize: 13 }} />
+                  <Legend itemSorter={null} iconType="square" iconSize={10} wrapperStyle={{ fontSize: 12 }} formatter={(v) => <span className="text-slate-600">{v}</span>} />
+                  <Bar dataKey="income" name="Earned" fill="#047857" radius={[3, 3, 0, 0]} maxBarSize={28} isAnimationActive={false} />
+                  <Bar dataKey="expense" name="Spent" fill="#94a3b8" radius={[3, 3, 0, 0]} maxBarSize={28} isAnimationActive={false} />
+                </BarChart>
               </ResponsiveContainer>
+            </div>
+          </Card>
+        <div className="flex min-w-0 flex-col gap-4 max-lg:order-first">
+          <Card>
+            <CardHeader title="Balance" action={<button type="button" className="text-sm font-medium text-brand hover:underline" onClick={() => open('balance', { balance })}>{balance ? 'Update' : 'Set'}</button>} />
+            {balance ? (
+              <div className="px-4 pb-4 pt-1 sm:px-5">
+                <div className={`text-3xl font-semibold tabular-nums tracking-tight ${balance.total < 0 ? 'text-red-700' : 'text-slate-900'}`}>{money(balance.total)}</div>
+                <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
+                  <div><dt className="text-slate-600">Cash</dt><dd className="font-medium tabular-nums">{money(balance.cash)}</dd></div>
+                  <div><dt className="text-slate-600">Bank and UPI</dt><dd className="font-medium tabular-nums">{money(balance.bank)}</dd></div>
+                </dl>
+              </div>
+            ) : <p className="px-4 pb-4 pt-2 text-sm text-slate-600 sm:px-5">Enter your cash and bank amount once. The app keeps it up to date after that.</p>}
+          </Card>
+
+          <Card className="overflow-hidden">
+            <RowList>
+              <Row title="Clients owe you" detail={dues.overdue_total > 0 ? <span className="text-red-700">{money(dues.overdue_total)} late</span> : `${dues.pending_count} unpaid`} amount={money(dues.pending_total)} onClick={() => open('duesPanel', { show: dues.overdue_count ? 'overdue' : 'all' })} />
+              <Row title="Udhari to get" detail={udhari.get_count ? `from ${udhari.get_count} ${udhari.get_count === 1 ? 'person' : 'people'}` : undefined} amount={money(udhari.to_get)} onClick={() => open('udhariPanel', { show: 'get' })} />
+              <Row title="Udhari to return" detail={udhari.give_count ? `to ${udhari.give_count} ${udhari.give_count === 1 ? 'person' : 'people'}` : undefined} amount={money(udhari.to_give)} onClick={() => open('udhariPanel', { show: 'give' })} />
+              <Row title="Bills to pay" detail={bills.overdue_total > 0 ? <span className="text-red-700">{money(bills.overdue_total)} late</span> : 'next 30 days'} amount={money(bills.total)} onClick={() => open('billsPanel')} />
+            </RowList>
+          </Card>
+        </div>
+      </div>
+
+      <div className="grid gap-4 max-lg:order-last lg:grid-cols-[minmax(0,1fr)_320px]">
+        <RevenueChart data={d.revenue} />
+        <MethodChart methods={d.methods} />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="flex min-w-0 flex-col gap-4">
+          <Card>
+            <CardHeader title="Needs your attention" action={dues.overdue_count > d.late.dues.length && <button type="button" className="text-sm font-medium text-brand hover:underline" onClick={() => open('duesPanel', { show: 'overdue' })}>All {dues.overdue_count} late</button>} />
+            {lateCount === 0 ? <p className="flex items-center gap-2 px-4 py-5 text-sm text-slate-600 sm:px-5"><CheckCircle2 className="size-4 text-brand" />Nothing is late.</p> : (
+              <RowList className="mt-2">
+                {d.late.dues.map(duesRow)}
+                {d.late.bills.map(billRow)}
+                {d.late.udhari.map((p) => (
+                  <Row key={`u${p.id}`} onClick={() => open('personPanel', { id: p.id })} title={p.name} detail={p.balance > 0 ? 'Udhari, promised to return' : 'Udhari, you promised to return'}
+                    amount={money(Math.abs(p.balance))} amountNote={late(p.settle_on)}
+                    actions={rowActions(
+                      <Button size="sm" variant={p.balance > 0 ? 'moneyIn' : 'secondary'} onClick={() => open('udhari', { person: p, type: p.balance > 0 ? 'got' : 'gave', amount: Math.abs(p.balance) })}>{p.balance > 0 ? 'Receive' : 'Pay'}</Button>,
+                      p.mobile && p.balance > 0 && <IconButton icon={MessageCircle} title={`Remind ${p.name} on WhatsApp`} onClick={() => window.open(waLink(p.mobile, `Hello ${p.name}, this is a reminder that ${money(p.balance)} is pending from your side.`), '_blank', 'noopener')} />,
+                    )} />
+                ))}
+              </RowList>
             )}
-          </div>
-        </Card>
-        <Card className="lg:col-span-2">
-          <CardHeader title="Payment collection" subtitle="Expected vs collected, last 6 months" />
-          <div className="h-64 p-3">
-            <ResponsiveContainer>
-              <BarChart data={charts.collection} barGap={4}>
-                <CartesianGrid vertical={false} stroke="#f1f5f9" />
-                <XAxis dataKey="label" {...axis} />
-                <YAxis {...axis} tickFormatter={moneyCompact} width={48} />
-                <Tooltip {...tip} cursor={{ fill: '#f8fafc' }} />
-                <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
-                <Bar dataKey="expected" name="Expected" fill="#cbd5e1" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="collected" name="Collected" fill={GREEN} radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </Card>
-        <Card>
-          <CardHeader title="Yearly revenue" subtitle="Last 5 years" />
-          <div className="h-64 p-3">
-            <ResponsiveContainer>
-              <BarChart data={charts.yearly}>
-                <CartesianGrid vertical={false} stroke="#f1f5f9" />
-                <XAxis dataKey="label" {...axis} />
-                <YAxis {...axis} tickFormatter={moneyCompact} width={48} />
-                <Tooltip {...tip} cursor={{ fill: '#f8fafc' }} />
-                <Bar dataKey="revenue" name="Revenue" fill={NAVY} radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </Card>
+          </Card>
+
+          {coming.length > 0 && (
+            <Card>
+              <CardHeader title="Next 14 days" />
+              <RowList className="mt-2">{coming.map(([, row]) => row)}</RowList>
+            </Card>
+          )}
+
+          <PaymentCalendar />
+        </div>
+        <div className="flex min-w-0 flex-col gap-4">
+          <Card className="max-lg:hidden">
+            <CardHeader title="Recent" action={<Link to="/money" className="text-sm font-medium text-brand hover:underline">See all</Link>} />
+            {d.recent.length ? <div className="mt-2"><MoneyList rows={d.recent} /></div> : <Empty title="No money recorded yet" />}
+          </Card>
+
+          {d.expiring.length > 0 && (
+            <Card className="max-lg:hidden">
+              <CardHeader title="Services ending soon" />
+              <RowList className="mt-2">
+                {d.expiring.map((s) => <Row key={s.id} onClick={() => open('subscription', { subscription: s })} title={s.title} detail={clientName(s.client)} amount={fmtDate(s.end_date, { day: 'numeric', month: 'short' })} />)}
+              </RowList>
+            </Card>
+          )}
+        </div>
+      </div>
       </div>
 
-      <div className="mt-5 grid gap-4 lg:grid-cols-3">
-        <Card>
-          <CardHeader title="Who owes you" subtitle="Clients with the most dues" action={<Link to="/dues" className="text-xs font-medium text-brand-600">All dues</Link>} />
-          {top_dues.length === 0 ? <Empty title="No dues: everyone has paid" icon={CheckCircle2} /> : (
-            <ul className="divide-y divide-slate-100 p-2">
-              {top_dues.map((d) => (
-                <li key={d.client_id}>
-                  <Link to={`/clients/${d.client_id}`} className="flex items-center justify-between gap-3 rounded-lg px-3 py-2.5 hover:bg-slate-50">
-                    <div className="min-w-0">
-                      <div className="truncate text-sm font-medium">{d.client}</div>
-                      <div className="truncate text-xs text-slate-500">
-                        {d.items} open payment{d.items > 1 ? 's' : ''}
-                        {d.overdue > 0 ? <span className="text-red-600"> · {money(d.overdue)} overdue</span> : ` · next due ${fmtDate(d.oldest_due)}`}
-                      </div>
-                    </div>
-                    <div className="text-sm font-semibold tabular-nums">{money(d.remaining)}</div>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-        <Card>
-          <CardHeader title="Upcoming renewals" subtitle="Next 30 days" action={<Link to="/renewals" className="text-xs font-medium text-brand-600">View all</Link>} />
-          {upcoming_renewals.length === 0 ? <Empty title="Nothing due soon" /> : (
-            <ul className="divide-y divide-slate-100 p-2">
-              {upcoming_renewals.map((p) => (
-                <li key={p.id} className="flex items-center justify-between gap-3 px-3 py-2.5">
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-medium">{clientName(p.client)}</div>
-                    <div className="truncate text-xs text-slate-500">{p.subscription?.title} · {fmtDate(p.due_date)} ({relativeDue(p.due_date)})</div>
-                  </div>
-                  <div className="text-sm font-semibold tabular-nums">{money(p.amount)}</div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-        <Card>
-          <CardHeader title="Expiring services" subtitle="Ending within 30 days" />
-          {expiring_services.length === 0 ? <Empty title="No services expiring" /> : (
-            <ul className="divide-y divide-slate-100 p-2">
-              {expiring_services.map((x) => (
-                <li key={x.id} className="flex items-center justify-between gap-3 px-3 py-2.5">
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-medium">{x.title}</div>
-                    <div className="truncate text-xs text-slate-500">{clientName(x.client)}</div>
-                  </div>
-                  <div className="text-xs font-medium text-amber-700">{fmtDate(x.end_date)}</div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-      </div>
-
-      <div className="mt-5 grid gap-4 lg:grid-cols-2">
-        <PaymentCalendar />
-        <Card>
-          <CardHeader title="Recent activity" subtitle="Payments and work" />
-          {recent_activities.length === 0 ? <Empty title="No activity yet" /> : (
-            <ul className="divide-y divide-slate-100 p-2">
-              {recent_activities.map((a, i) => (
-                <li key={i} className="flex items-start gap-3 px-3 py-2.5">
-                  <span className={`mt-0.5 grid size-8 shrink-0 place-items-center rounded-full ${a.kind === 'payment' ? 'bg-emerald-50 text-emerald-600' : 'bg-sky-50 text-sky-600'}`}>
-                    {a.kind === 'payment' ? <Banknote className="size-4" /> : <Wrench className="size-4" />}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-medium">{a.title}</div>
-                    <div className="truncate text-xs text-slate-500"><Link to={`/clients/${a.client_id}`} className="hover:underline">{a.client}</Link> · {fmtDate(a.date)}</div>
-                  </div>
-                  {a.amount != null ? <span className="text-sm font-semibold text-emerald-600">+{money(a.amount)}</span> : <StatusBadge status={a.status} />}
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-      </div>
+      <Figures className="mt-4" items={[
+        { label: 'Active clients', value: business.active_clients }, { label: 'Active services', value: business.active_services },
+        { label: 'Fixed income per month', value: money(business.mrr), note: 'all repeating plans, averaged' },
+      ]} />
     </>
   )
 }

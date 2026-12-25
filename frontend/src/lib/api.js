@@ -26,6 +26,9 @@ async function request(method, path, body, isForm = false) {
     throw new ApiError('Cannot reach the server. Check your connection.', 0)
   }
 
+  // Tell every list on screen to refresh, whichever form made the change.
+  if (res.ok && method !== 'GET' && !path.startsWith('/auth')) window.dispatchEvent(new Event('abnexa:changed'))
+
   if (res.status === 204) return null
   const data = await res.json().catch(() => ({}))
   if (!res.ok) {

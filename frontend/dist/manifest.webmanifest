@@ -1,12 +1,17 @@
 {
-  "name": "Abnexa ServiceHub",
-  "short_name": "ServiceHub",
-  "description": "Clients, subscriptions, payments and reminders in one place.",
+  "name": "Abnexa",
+  "short_name": "Abnexa",
+  "description": "Clients, money in and out, dues and udhari in one place.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#F8FAFC",
-  "theme_color": "#0F172A",
+  "background_color": "#F6F7F8",
+  "theme_color": "#FFFFFF",
   "icons": [
     { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Receive payment", "url": "/?do=receive" },
+    { "name": "Add expense", "url": "/?do=expense" },
+    { "name": "Add udhari", "url": "/?do=udhari" }
   ]
 }

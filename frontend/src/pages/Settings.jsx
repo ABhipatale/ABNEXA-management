@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AlertCircle, Play, RotateCcw, Send } from 'lucide-react'
+import { AlertCircle, RotateCcw } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAuth } from '../auth'
 import { useFetch, useForm } from '../lib/hooks'
@@ -10,7 +10,7 @@ const TEMPLATE_LABELS = { monthly: 'Monthly / quarterly / custom reminder', year
 const parseList = (s) => String(s).split(',').map((x) => x.trim()).filter((x) => x !== '').map(Number).filter((n) => Number.isInteger(n) && n >= 0)
 
 export default function Settings() {
-  const { data, loading, error, reload } = useFetch('/settings')
+  const { data, loading, error, reload } = useFetch('/settings', undefined, { live: false })
   const { user, setUser } = useAuth()
   const toast = useToast()
   const [busy, setBusy] = useState('')
@@ -59,34 +59,34 @@ export default function Settings() {
 
   return (
     <>
-      <PageHeader title="Settings" subtitle="Where and when you receive reminders and summaries." />
+      <PageHeader title="Settings" />
 
       {data.sms_driver === 'log' && (
-        <div className="mb-4 flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+        <div className="mb-4 flex gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
           <AlertCircle className="mt-0.5 size-4 shrink-0" />
-          <div><b>Demo mode:</b> messages are generated and logged but <b>not actually delivered</b>. Set <code className="rounded bg-amber-100 px-1">SMS_DRIVER=twilio</code> and your Twilio credentials in <code className="rounded bg-amber-100 px-1">backend/.env</code> to send real SMS. See the setup guide.</div>
+          <div><b>SMS is in demo mode.</b> Reminders are written to the history but not sent to your phone. To send real SMS, set <code className="rounded bg-amber-100 px-1">SMS_DRIVER=twilio</code> and your Twilio credentials in <code className="rounded bg-amber-100 px-1">backend/.env</code> (steps are in the README).</div>
         </div>
       )}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="lg:col-span-2">
-          <CardHeader title="Owner notifications" subtitle="Reminders and summaries are sent to this number by SMS." />
+          <CardHeader title="Reminders to you" subtitle="Sent to this number by SMS." />
           <div className="grid gap-x-6 gap-y-3 p-5 sm:grid-cols-2">
             <Input label="My mobile number" inputMode="tel" {...form.bind('owner_mobile')} />
-            <Input label="Preferred notification time" type="time" hint="Daily reminders and summaries go out after this time." {...form.bind('notify_time')} />
+            <Input label="Send at" type="time" hint="Messages go out after this time." {...form.bind('notify_time')} />
             <Input label="Repeat overdue reminder every (days)" type="number" min="1" max="30" {...form.bind('overdue_repeat_days')} />
-            <div className="sm:col-span-2 divide-y divide-slate-100 rounded-xl border border-slate-100 px-4">
-              <Toggle label="Payment reminders" hint="Master switch for all payment reminders." checked={!!v.reminders_enabled} onChange={(x) => form.set('reminders_enabled', x)} />
-              <Toggle label="Weekly summary" hint="Every Monday: last week's income, pending, renewals this week." checked={!!v.weekly_enabled} onChange={(x) => form.set('weekly_enabled', x)} />
-              <Toggle label="Monthly summary" hint="1st of each month: previous month's income, breakdown and outstanding." checked={!!v.monthly_enabled} onChange={(x) => form.set('monthly_enabled', x)} />
+            <div className="sm:col-span-2 divide-y divide-slate-100 rounded-lg border border-slate-200 px-4">
+              <Toggle label="Payment reminders" hint="Turns all payment reminders on or off." checked={!!v.reminders_enabled} onChange={(x) => form.set('reminders_enabled', x)} />
+              <Toggle label="Weekly summary" hint="Every Monday, with last week's income and what is due." checked={!!v.weekly_enabled} onChange={(x) => form.set('weekly_enabled', x)} />
+              <Toggle label="Monthly summary" hint="On the 1st, with last month's income, expenses and profit." checked={!!v.monthly_enabled} onChange={(x) => form.set('monthly_enabled', x)} />
             </div>
-            <Input label="Monthly-type reminders: days before due" hint="Comma separated. 3, 0 = 3 days before and on the due date." value={short} onChange={(e) => setShort(e.target.value)} />
-            <Input label="Yearly reminders: days before renewal" hint="8, 3, 0 = 8 days, 3 days and on the date." value={yearly} onChange={(e) => setYearly(e.target.value)} />
+            <Input label="Monthly-type reminders: days before due" hint="Separate with commas. 3, 0 means 3 days before and on the due date." value={short} onChange={(e) => setShort(e.target.value)} />
+            <Input label="Yearly reminders: days before renewal" hint="8, 3, 0 means 8 days before, 3 days before and on the date." value={yearly} onChange={(e) => setYearly(e.target.value)} />
           </div>
         </Card>
 
         <Card className="lg:col-span-2">
-          <CardHeader title="Message templates" subtitle="Customise what your reminders say." />
+          <CardHeader title="Message text" subtitle="The words in &#123;brackets&#125; are filled in for each bill." />
           <div className="space-y-4 p-5">
             <div className="flex flex-wrap gap-1.5">{TOKENS.map((t) => <code key={t} className="rounded-md bg-slate-100 px-1.5 py-0.5 text-xs text-slate-700">{t}</code>)}</div>
             {Object.entries(TEMPLATE_LABELS).map(([k, l]) => (
@@ -100,15 +100,15 @@ export default function Settings() {
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <Button onClick={save} loading={busy === 'save'}>Save notification settings</Button>
-        <Button variant="secondary" icon={Send} loading={busy === 'test'} onClick={() => run('test', () => api.post('/settings/test-message'), (r) => r.status === 'failed' ? `Failed: ${r.response}` : r.status === 'simulated' ? 'Test message logged (demo mode)' : 'Test message sent')}>Send test message</Button>
+        <Button onClick={save} loading={busy === 'save'}>Save reminder settings</Button>
+        <Button variant="secondary" loading={busy === 'test'} onClick={() => run('test', () => api.post('/settings/test-message'), (r) => r.status === 'failed' ? `Failed: ${r.response}` : r.status === 'simulated' ? 'Test message logged (demo mode)' : 'Test message sent')}>Send test message</Button>
         <Button variant="secondary" loading={busy === 'weekly'} onClick={() => run('weekly', () => api.post('/settings/send-summary', { type: 'weekly' }), 'Weekly summary sent')}>Send weekly summary now</Button>
         <Button variant="secondary" loading={busy === 'monthly'} onClick={() => run('monthly', () => api.post('/settings/send-summary', { type: 'monthly' }), 'Monthly summary sent')}>Send monthly summary now</Button>
-        <Button variant="secondary" icon={Play} loading={busy === 'cycle'} onClick={() => run('cycle', () => api.post('/settings/run-now'), (r) => r.output)}>Run reminder check now</Button>
+        <Button variant="secondary" loading={busy === 'cycle'} onClick={() => run('cycle', () => api.post('/settings/run-now'), (r) => r.output)}>Run reminder check now</Button>
       </div>
 
       <Card className="mt-6">
-        <CardHeader title="Account" subtitle="Your login and profile." />
+        <CardHeader title="Your account" />
         <div className="grid gap-3 p-5 sm:grid-cols-2">
           <Input label="Name" {...profile.bind('name')} />
           <Input label="Email" type="email" {...profile.bind('email')} />
@@ -118,7 +118,7 @@ export default function Settings() {
           <div />
           <Input label="New password" type="password" autoComplete="new-password" hint="Leave blank to keep the current one." {...profile.bind('password')} />
           <Input label="Confirm new password" type="password" autoComplete="new-password" {...profile.bind('password_confirmation')} />
-          <div className="sm:col-span-2"><Button variant="dark" onClick={saveProfile} loading={busy === 'profile'}>Update account</Button></div>
+          <div className="sm:col-span-2"><Button onClick={saveProfile} loading={busy === 'profile'}>Update account</Button></div>
         </div>
       </Card>
     </>

@@ -1,130 +1,120 @@
 import { useState } from 'react'
-import { Bell, BellOff, BellRing, CalendarClock, Check, CheckCheck, RotateCw, Send } from 'lucide-react'
+import { BellOff, Bell, CalendarClock, Check, Send } from 'lucide-react'
 import { api } from '../lib/api'
+import { useActions } from '../lib/actions'
 import { useFetch } from '../lib/hooks'
-import { clientName, fmtDate, fmtDateTime, label, money, relativeDue, todayISO } from '../lib/format'
-import { Badge, Button, Card, Empty, ErrorBox, FilterSelect, Input, Modal, PageHeader, Spinner, StatusBadge, Tabs, useToast } from '../components/ui'
-import { PayModal } from '../components/forms'
+import { clientName, dueText, fmtDate, fmtDateTime, label, money, todayISO } from '../lib/format'
+import { Badge, Button, Card, Empty, ErrorBox, FilterSelect, Input, Menu, Modal, PageHeader, Row, RowList, Spinner, StatusBadge, Tabs, useToast } from '../components/ui'
 
-const STAGE = { before_8: '8 days before', before_3: '3 days before', due: 'Due date', overdue: 'Overdue', manual: 'Manual' }
+const STAGE = { before_8: '8 days before', before_3: '3 days before', due: 'On due date', overdue: 'Late', manual: 'Manual' }
+const TYPES = ['payment_reminder', 'overdue_reminder', 'payment_received', 'service_expiry', 'weekly_summary', 'monthly_summary']
+const sent = (log) => (log.status === 'failed' ? `Failed: ${log.response}` : log.status === 'simulated' ? 'Logged only. SMS is in demo mode' : 'Reminder sent')
 
 export default function Notifications() {
+  const { open } = useActions()
+  const toast = useToast()
   const { data, loading, error, reload } = useFetch('/notifications')
   const [tab, setTab] = useState('today')
   const [editing, setEditing] = useState(null)
-  const [date, setDate] = useState('')
-  const [paying, setPaying] = useState(null)
-  const [histType, setHistType] = useState('')
-  const [histPage, setHistPage] = useState(1)
-  const hist = useFetch(tab === 'history' ? '/notifications/history' : null, { type: histType, page: histPage })
-  const toast = useToast()
+  const [type, setType] = useState('')
+  const [page, setPage] = useState(1)
+  const history = useFetch(tab === 'history' ? '/notifications/history' : null, { type, page })
 
   if (loading && !data) return <Spinner />
   if (error) return <ErrorBox error={error} onRetry={reload} />
 
   const act = async (fn, ok) => {
-    try { const r = await fn(); if (ok) toast(typeof ok === 'function' ? ok(r) : ok); reload() } catch (e) { toast(e.message, 'error') }
-  }
-  const sendMsg = (log) => (log.status === 'failed' ? `Failed: ${log.response}` : log.status === 'simulated' ? 'Logged (demo mode — no real SMS)' : 'Reminder sent')
-
-  const ReminderRow = ({ r }) => {
-    const p = r.payment
-    return (
-      <li className="flex flex-wrap items-center gap-3 px-5 py-3.5">
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-medium text-slate-900">{clientName(p.client)}</span>
-            <Badge tone="blue">{STAGE[r.stage] || r.stage}</Badge>
-            <StatusBadge status={r.status} />
-          </div>
-          <div className="mt-0.5 text-sm text-slate-500">{p.subscription?.title} · {money(p.amount)} due {fmtDate(p.due_date)} · reminder on {fmtDate(r.remind_on)}{r.sent_at && ` · last sent ${fmtDateTime(r.sent_at)}`}</div>
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          <Button size="sm" variant="secondary" icon={Send} onClick={() => act(() => api.post(`/reminders/${r.id}/resend`), sendMsg)}>Resend</Button>
-          <Button size="sm" variant="secondary" icon={CalendarClock} onClick={() => { setEditing(r); setDate(r.remind_on) }}>Edit date</Button>
-          {r.status !== 'disabled'
-            ? <Button size="sm" variant="ghost" icon={BellOff} onClick={() => act(() => api.patch(`/reminders/${r.id}`, { action: 'disable' }), 'Reminder disabled')}>Disable</Button>
-            : <Button size="sm" variant="ghost" icon={Bell} onClick={() => act(() => api.patch(`/reminders/${r.id}`, { action: 'enable' }), 'Reminder enabled')}>Enable</Button>}
-          <Button size="sm" variant="ghost" icon={Check} onClick={() => act(() => api.patch(`/reminders/${r.id}`, { action: 'complete' }), 'Marked completed')}>Done</Button>
-        </div>
-      </li>
-    )
+    try { const r = await fn(); toast(typeof ok === 'function' ? ok(r) : ok, r?.status === 'failed' ? 'error' : 'success') } catch (e) { toast(e.message, 'error') }
   }
 
-  const LogRow = ({ l }) => (
-    <li className="px-5 py-3.5">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm font-medium text-slate-900">{l.title}</span>
-        <Badge tone={l.type.includes('overdue') ? 'red' : l.type === 'payment_received' ? 'green' : 'slate'}>{label(l.type)}</Badge>
-        {l.channel !== 'system' && <Badge tone={l.status === 'failed' ? 'red' : l.status === 'simulated' ? 'blue' : 'green'}>{label(l.channel)} · {l.status}</Badge>}
-        <span className="ml-auto text-xs text-slate-400">{fmtDateTime(l.sent_at)}</span>
-      </div>
-      <p className="mt-1 whitespace-pre-line text-sm text-slate-600">{l.message}</p>
-    </li>
+  const reminders = (items, empty) => items.length === 0 ? <Empty title={empty} /> : (
+    <RowList>
+      {items.map((r) => {
+        const p = r.payment
+        const set = (action, ok) => () => act(() => api.patch(`/reminders/${r.id}`, { action }), ok)
+        return (
+          <Row key={r.id} onClick={() => open('receive', { payment: p })} hint="Receive this payment" title={clientName(p.client)} detail={p.subscription?.title}
+            badges={<><Badge>{STAGE[r.stage] || r.stage}, {fmtDate(r.remind_on, { day: 'numeric', month: 'short' })}</Badge>{r.status !== 'pending' && <StatusBadge status={r.status} />}</>}
+            amount={money(p.amount)} amountNote={`due ${dueText(p.due_date)}`}
+            actions={<Menu items={[
+              { label: 'Send to me now', icon: Send, onClick: () => act(() => api.post(`/reminders/${r.id}/resend`), sent) },
+              { label: 'Change date', icon: CalendarClock, onClick: () => setEditing(r) },
+              r.status === 'disabled' ? { label: 'Turn on', icon: Bell, onClick: set('enable', 'Reminder turned on') } : { label: 'Turn off', icon: BellOff, onClick: set('disable', 'Reminder turned off') },
+              { label: 'Mark as done', icon: Check, onClick: set('complete', 'Reminder done') },
+            ]} />} />
+        )
+      })}
+    </RowList>
   )
 
-  const list = (items, render, empty) => items.length === 0 ? <Empty icon={BellRing} title={empty} /> : <ul className="divide-y divide-slate-100">{items.map(render)}</ul>
+  const logs = (items, empty) => items.length === 0 ? <Empty title={empty} /> : (
+    <ul className="divide-y divide-slate-100">
+      {items.map((l) => (
+        <li key={l.id} className="px-4 py-3.5 sm:px-5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-medium text-slate-900">{l.title}</span>
+            {l.channel !== 'system' && <Badge tone={l.status === 'failed' ? 'red' : l.status === 'simulated' ? 'blue' : 'green'}>{l.status === 'simulated' ? 'Not sent, demo mode' : label(l.status)}</Badge>}
+            <span className="ml-auto text-xs text-slate-500">{fmtDateTime(l.sent_at)}</span>
+          </div>
+          <p className="mt-1 whitespace-pre-line text-sm text-slate-600">{l.message}</p>
+        </li>
+      ))}
+    </ul>
+  )
 
   return (
     <>
-      <PageHeader title="Notifications & Reminders" subtitle="Reminders go to your registered mobile number."
-        actions={<Button variant="secondary" icon={CheckCheck} onClick={() => act(() => api.post('/notifications/read-all'), 'All marked as read')}>Mark all read</Button>} />
-      <div className="mb-4">
-        <Tabs value={tab} onChange={setTab} tabs={[
-          { value: 'today', label: 'Today', count: data.today.length },
-          { value: 'upcoming', label: 'Upcoming', count: data.upcoming.length },
-          { value: 'overdue', label: 'Overdue', count: data.overdue.length },
-          { value: 'received', label: 'Payments received' },
-          { value: 'expiry', label: 'Service expiry' },
-          { value: 'weekly', label: 'Weekly summaries' },
-          { value: 'monthly', label: 'Monthly summaries' },
-          { value: 'history', label: 'History' },
-        ]} />
-      </div>
-      <Card>
-        {tab === 'today' && list(data.today, (r) => <ReminderRow key={r.id} r={r} />, 'No reminders for today')}
-        {tab === 'upcoming' && list(data.upcoming, (r) => <ReminderRow key={r.id} r={r} />, 'No upcoming reminders')}
-        {tab === 'overdue' && list(data.overdue, (p) => (
-          <li key={p.id} className="flex flex-wrap items-center gap-3 px-5 py-3.5">
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2"><span className="font-medium text-slate-900">{clientName(p.client)}</span><StatusBadge status="overdue" /></div>
-              <div className="mt-0.5 text-sm text-slate-500">{p.subscription?.title} · {money(p.amount)} · due {fmtDate(p.due_date)} (<span className="text-red-600">{relativeDue(p.due_date)}</span>){p.last_reminded_at && ` · last reminder ${fmtDateTime(p.last_reminded_at)}`}</div>
-            </div>
-            <div className="flex gap-1.5">
-              <Button size="sm" variant="secondary" icon={RotateCw} onClick={() => act(() => api.post(`/payments/${p.id}/remind`), sendMsg)}>Resend reminder</Button>
-              <Button size="sm" icon={Check} onClick={() => setPaying(p)}>Mark paid</Button>
-            </div>
-          </li>
-        ), 'No overdue payments 🎉')}
-        {tab === 'received' && list(data.received, (l) => <LogRow key={l.id} l={l} />, 'No payments received yet')}
-        {tab === 'expiry' && list(data.expiry, (l) => <LogRow key={l.id} l={l} />, 'No service expiry notices')}
-        {tab === 'weekly' && list(data.weekly, (l) => <LogRow key={l.id} l={l} />, 'No weekly summaries yet — sent every Monday')}
-        {tab === 'monthly' && list(data.monthly, (l) => <LogRow key={l.id} l={l} />, 'No monthly summaries yet — sent on the 1st')}
+      <PageHeader title="Notifications" actions={data.unread > 0 && <Button variant="secondary" onClick={() => act(() => api.post('/notifications/read-all'), 'All marked as read')}>Mark all read</Button>} />
+      <Card className="overflow-hidden">
+        <div className="px-4 sm:px-5"><Tabs value={tab} onChange={setTab} tabs={[
+          { value: 'today', label: 'Today', count: data.today.length }, { value: 'overdue', label: 'Late', count: data.overdue.length },
+          { value: 'upcoming', label: 'Upcoming', count: data.upcoming.length }, { value: 'history', label: 'History' },
+        ]} /></div>
+        {tab === 'today' && reminders(data.today, 'No reminders today')}
+        {tab === 'upcoming' && reminders(data.upcoming, 'No upcoming reminders')}
+        {tab === 'overdue' && (data.overdue.length === 0 ? <Empty title="No late payments" /> : (
+          <RowList>
+            {data.overdue.map((p) => (
+              <Row key={p.id} onClick={() => open('receive', { payment: p })} hint="Receive this payment" title={clientName(p.client)}
+                detail={[p.subscription?.title, p.last_reminded_at && `reminded ${fmtDateTime(p.last_reminded_at)}`].filter(Boolean).join(', ')}
+                amount={money(p.amount)} amountNote={<span className="font-medium text-red-700">{dueText(p.due_date)}</span>}
+                actions={<Menu items={[
+                  { label: 'Send reminder to me', icon: Send, onClick: () => act(() => api.post(`/payments/${p.id}/remind`), sent) },
+                  { label: 'Remind client on WhatsApp', icon: Send, onClick: () => open('whatsapp', { clientId: p.client_id, payment: p }) },
+                ]} />} />
+            ))}
+          </RowList>
+        ))}
         {tab === 'history' && (
           <>
-            <div className="border-b border-slate-100 p-4">
-              <FilterSelect value={histType} onChange={(e) => { setHistType(e.target.value); setHistPage(1) }}>
-                <option value="">All notifications</option>
-                {['payment_reminder', 'overdue_reminder', 'payment_received', 'service_expiry', 'weekly_summary', 'monthly_summary'].map((t) => <option key={t} value={t}>{label(t)}</option>)}
+            <div className="border-b border-slate-100 px-4 py-3 sm:px-5">
+              <FilterSelect aria-label="Type" value={type} onChange={(e) => { setType(e.target.value); setPage(1) }}>
+                <option value="">Everything</option>
+                {TYPES.map((t) => <option key={t} value={t}>{label(t)}</option>)}
               </FilterSelect>
             </div>
-            {hist.loading && !hist.data ? <Spinner /> : list(hist.data?.data || [], (l) => <LogRow key={l.id} l={l} />, 'No notifications logged yet')}
-            {hist.data && hist.data.last_page > 1 && (
-              <div className="flex justify-end gap-2 border-t border-slate-100 p-3">
-                <Button size="sm" variant="secondary" disabled={histPage <= 1} onClick={() => setHistPage(histPage - 1)}>Previous</Button>
-                <Button size="sm" variant="secondary" disabled={histPage >= hist.data.last_page} onClick={() => setHistPage(histPage + 1)}>Next</Button>
+            {history.error ? <ErrorBox error={history.error} onRetry={history.reload} /> : !history.data ? <Spinner /> : logs(history.data.data, 'Nothing here yet')}
+            {history.data?.last_page > 1 && (
+              <div className="flex justify-end gap-2 border-t border-slate-200 p-3">
+                <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button>
+                <Button size="sm" variant="secondary" disabled={page >= history.data.last_page} onClick={() => setPage(page + 1)}>Next</Button>
               </div>
             )}
           </>
         )}
       </Card>
-
-      <Modal open={!!editing} onClose={() => setEditing(null)} size="sm" title="Edit reminder date"
-        footer={<><Button variant="secondary" onClick={() => setEditing(null)}>Cancel</Button>
-          <Button onClick={() => act(() => api.patch(`/reminders/${editing.id}`, { remind_on: date }), 'Reminder rescheduled').then(() => setEditing(null))}>Save</Button></>}>
-        <Input label="Send this reminder on" type="date" min={todayISO()} value={date} onChange={(e) => setDate(e.target.value)} />
-      </Modal>
-      <PayModal payment={paying ? { ...paying } : null} onClose={() => setPaying(null)} onPaid={reload} />
+      {editing && <ReminderDate reminder={editing} onClose={() => setEditing(null)} act={act} />}
     </>
+  )
+}
+
+function ReminderDate({ reminder, onClose, act }) {
+  const [date, setDate] = useState(reminder.remind_on)
+  return (
+    <Modal onClose={onClose} size="sm" title="Change reminder date"
+      onSubmit={() => act(() => api.patch(`/reminders/${reminder.id}`, { remind_on: date }), 'Reminder date changed').then(onClose)}
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit">Save date</Button></>}>
+      <Input label="Remind me on" type="date" min={todayISO()} value={date} onChange={(e) => setDate(e.target.value)} />
+    </Modal>
   )
 }

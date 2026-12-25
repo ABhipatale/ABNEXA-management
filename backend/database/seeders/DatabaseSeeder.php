@@ -2,14 +2,18 @@
 
 namespace Database\Seeders;
 
+use App\Models\CashBalance;
 use App\Models\Client;
 use App\Models\NotificationSetting;
 use App\Models\Payment;
 use App\Models\Service;
 use App\Models\ServiceActivity;
 use App\Models\Subscription;
+use App\Models\Transaction;
+use App\Models\UdhariPerson;
 use App\Models\User;
 use App\Services\BillingService;
+use App\Services\BooksService;
 use Illuminate\Database\Seeder;
 
 class DatabaseSeeder extends Seeder
@@ -115,5 +119,38 @@ class DatabaseSeeder extends Seeder
                 'amount' => $l[1] === 'Delivery route module - phase 1' ? 6000 : null,
             ]);
         }
+
+        // Expenses, bills to pay, other income and udhari.
+        $spend = [
+            ['Office rent', 'Rent', 800, 'bank_transfer', 'monthly', 'Landlord'], ['Design freelancer', 'Freelancer', 450, 'upi', 'monthly', 'Priya'],
+            ['Server hosting', 'Hosting & domains', 250, 'upi', 'none', 'Hostinger'], ['Broadband', 'Internet & phone', 299, 'upi', 'none', 'Jio'],
+            ['Client visit travel', 'Travel', 140, 'cash', 'none', null],
+        ];
+        foreach (range(4, 0) as $ago) {
+            foreach ($spend as $i => [$title, $category, $amount, $mode, $repeats, $party]) {
+                $on = today()->startOfMonth()->subMonths($ago)->addDays(1 + $i * 4);
+                if ($on->gt(today())) {
+                    continue;
+                }
+                Transaction::create([
+                    'type' => 'out', 'title' => $title, 'category' => $category, 'amount' => $amount, 'payment_mode' => $mode, 'party' => $party,
+                    'paid_on' => $on, 'due_on' => $on, 'anchor_day' => $on->day, 'repeats' => $repeats, 'rolled' => $repeats !== 'none' && $ago > 0,
+                ]);
+            }
+        }
+        Transaction::create(['type' => 'out', 'title' => 'Electricity bill', 'category' => 'Office', 'amount' => 420, 'due_on' => today()->subDays(2), 'repeats' => 'none']);
+        Transaction::create(['type' => 'in', 'title' => 'Old laptop sold', 'category' => 'Other income', 'amount' => 1500, 'paid_on' => today()->subDays(6), 'payment_mode' => 'cash']);
+        foreach ([
+            ['Nilesh Pawar', '9822000011', today()->subDay(), [['gave', 5000, 25], ['got', 2000, 9]]],
+            ['Sagar (cousin)', '9822000012', null, [['got', 10000, 40], ['gave', 4000, 12]]],
+            ['Tea stall', null, null, [['gave', 500, 3]]],
+        ] as [$name, $mobile, $settle, $entries]) {
+            $person = UdhariPerson::create(['name' => $name, 'mobile' => $mobile, 'settle_on' => $settle]);
+            foreach ($entries as [$type, $amount, $days]) {
+                $person->entries()->create(['type' => $type, 'amount' => $amount, 'entry_date' => today()->subDays($days), 'payment_mode' => 'cash']);
+            }
+        }
+        CashBalance::create(['cash' => 6500, 'bank' => 84200, 'counted_on' => today()]);
+        app(BooksService::class)->bringUpToDate();
     }
 }

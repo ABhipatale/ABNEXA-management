@@ -1,201 +1,119 @@
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { AlertTriangle, CalendarClock, CheckCircle2, MessageCircle, Phone, Users, Wallet } from 'lucide-react'
+import { CheckCircle2, MessageCircle, Phone } from 'lucide-react'
+import { useActions } from '../lib/actions'
 import { useFetch } from '../lib/hooks'
-import { FREQUENCIES, clientName, daysFromToday, fmtDate, freqLabel, money } from '../lib/format'
-import { Badge, Button, Card, Empty, ErrorBox, FilterSelect, IconButton, PageHeader, SearchInput, Spinner, StatCard, cx } from '../components/ui'
-import { PayModal } from '../components/forms'
-import WhatsAppModal from '../components/WhatsAppModal'
+import { FREQUENCIES, clientName, daysFromToday, money } from '../lib/format'
+import PaymentList from '../components/PaymentList'
+import { Button, Card, Empty, ErrorBox, Figures, FilterSelect, IconButton, PageHeader, SearchInput, Spinner } from '../components/ui'
 
 const categoryOf = (p) => p.subscription?.service?.category?.trim() || 'Other'
 const total = (rows) => rows.reduce((t, p) => t + Number(p.amount || 0), 0)
+const isLate = (p) => daysFromToday(p.due_date) < 0
+const isSoon = (p) => { const d = daysFromToday(p.due_date); return d >= 0 && d <= 7 }
 
-/** Who owes what: every pending payment, grouped client by client, filterable by service type. */
+/** Who owes what: every unpaid bill, client by client. */
 export default function Dues() {
+  const { open } = useActions()
   const { data, loading, error, reload } = useFetch('/dues')
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('')
   const [frequency, setFrequency] = useState('')
-  const [show, setShow] = useState('all') // all | overdue | week
-  const [sort, setSort] = useState('overdue')
-  const [paying, setPaying] = useState(null)
-  const [wa, setWa] = useState(null) // { clientId, payment? }
+  const [show, setShow] = useState('all') // all | late | soon
+  const [sort, setSort] = useState('late')
 
   const all = useMemo(() => data || [], [data])
 
-  // Service-type totals ignore the category filter so you can switch between types.
-  const byCategory = useMemo(() => {
+  const categories = useMemo(() => {
     const m = {}
     all.forEach((p) => { const k = categoryOf(p); m[k] = (m[k] || 0) + Number(p.amount) })
     return Object.entries(m).sort((a, b) => b[1] - a[1])
   }, [all])
 
-  const rows = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    return all.filter((p) => {
-      const d = daysFromToday(p.due_date)
-      if (category && categoryOf(p) !== category) return false
-      if (frequency && p.subscription?.billing_frequency !== frequency) return false
-      if (show === 'overdue' && d >= 0) return false
-      if (show === 'week' && d > 7) return false
-      if (q && ![clientName(p.client), p.client?.name, p.client?.mobile, p.subscription?.title, p.subscription?.service?.name]
-        .some((x) => String(x || '').toLowerCase().includes(q))) return false
-      return true
-    })
-  }, [all, search, category, frequency, show])
-
   const clients = useMemo(() => {
+    const q = search.trim().toLowerCase()
     const m = new Map()
-    rows.forEach((p) => {
+    all.filter((p) => (!category || categoryOf(p) === category)
+      && (!frequency || p.subscription?.billing_frequency === frequency)
+      && (show === 'all' || (show === 'late' ? isLate(p) : isSoon(p)))
+      && (!q || [clientName(p.client), p.client?.name, p.client?.mobile, p.subscription?.title].some((x) => String(x || '').toLowerCase().includes(q)))
+    ).forEach((p) => {
       if (!m.has(p.client_id)) m.set(p.client_id, { client: p.client, items: [] })
       m.get(p.client_id).items.push(p)
     })
-    const list = [...m.values()].map((g) => {
-      const overdueItems = g.items.filter((p) => daysFromToday(p.due_date) < 0)
-      return {
-        ...g,
-        remaining: total(g.items),
-        overdue: total(overdueItems),
-        oldestDays: overdueItems.length ? -Math.min(...overdueItems.map((p) => daysFromToday(p.due_date))) : 0,
-        nextDue: g.items[0]?.due_date,
-      }
-    })
-    const by = {
-      overdue: (a, b) => b.overdue - a.overdue || b.remaining - a.remaining,
-      amount: (a, b) => b.remaining - a.remaining,
-      oldest: (a, b) => b.oldestDays - a.oldestDays || (a.nextDue < b.nextDue ? -1 : 1),
+    const list = [...m.values()].map((g) => ({ ...g, owed: total(g.items), late: total(g.items.filter(isLate)), oldest: g.items[0].due_date })) // the API sorts by due date
+    return list.sort({
+      late: (a, b) => b.late - a.late || b.owed - a.owed,
+      amount: (a, b) => b.owed - a.owed,
+      oldest: (a, b) => a.oldest.localeCompare(b.oldest),
       name: (a, b) => clientName(a.client).localeCompare(clientName(b.client)),
-    }[sort]
-    return list.sort(by)
-  }, [rows, sort])
+    }[sort])
+  }, [all, search, category, frequency, show, sort])
 
   if (loading && !data) return <Spinner />
   if (error) return <ErrorBox error={error} onRetry={reload} />
 
-  const overdueRows = all.filter((p) => daysFromToday(p.due_date) < 0)
-  const weekRows = all.filter((p) => { const d = daysFromToday(p.due_date); return d >= 0 && d <= 7 })
-  const clientCount = new Set(all.map((p) => p.client_id)).size
+  const late = all.filter(isLate)
+  const soon = all.filter(isSoon)
   const filtered = category || frequency || show !== 'all' || search
+  const pick = (v) => () => setShow(show === v ? 'all' : v)
+  const clear = () => { setSearch(''); setCategory(''); setFrequency(''); setShow('all') }
 
   return (
     <>
-      <PageHeader title="Dues" subtitle="Who owes you what, client by client and service by service." />
+      <PageHeader title="Dues" actions={<Button onClick={() => open('bill')}>Bill a client</Button>} />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard title="Total remaining" value={money(total(all))} sub={`${all.length} open payments`} icon={Wallet} accent="amber" onClick={() => setShow('all')} />
-        <StatCard title="Overdue" value={money(total(overdueRows))} sub={`${overdueRows.length} past due date`} icon={AlertTriangle} accent="red" onClick={() => setShow('overdue')} />
-        <StatCard title="Due in next 7 days" value={money(total(weekRows))} sub={`${weekRows.length} payments`} icon={CalendarClock} accent="blue" onClick={() => setShow('week')} />
-        <StatCard title="Clients with dues" value={clientCount} icon={Users} accent="navy" />
-      </div>
+      <Figures items={[
+        { label: 'Clients owe you', value: money(total(all)), note: `${all.length} unpaid`, onClick: () => setShow('all'), active: show === 'all' },
+        { label: 'Late', value: money(total(late)), note: `${late.length} past the due date`, tone: late.length ? 'red' : undefined, onClick: pick('late'), active: show === 'late' },
+        { label: 'Next 7 days', value: money(total(soon)), note: `${soon.length} coming up`, onClick: pick('soon'), active: show === 'soon' },
+      ]} />
 
-      {byCategory.length > 0 && (
-        <div className="mt-4 flex flex-wrap gap-2">
-          <span className="self-center text-xs font-medium text-slate-500">By service type:</span>
-          {byCategory.map(([k, v]) => (
-            <button key={k} type="button" onClick={() => setCategory(category === k ? '' : k)}
-              className={cx('rounded-full border px-3 py-1 text-sm transition',
-                category === k ? 'border-brand bg-brand-50 font-medium text-brand-600' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300')}>
-              {k} <span className="font-semibold tabular-nums">{money(v)}</span>
-            </button>
-          ))}
-        </div>
-      )}
-
-      <Card className="mt-4">
-        <div className="flex flex-wrap gap-2 p-4">
-          <SearchInput placeholder="Search client, mobile, service…" value={search} onChange={(e) => setSearch(e.target.value)} />
-          <FilterSelect value={show} onChange={(e) => setShow(e.target.value)}>
-            <option value="all">All dues</option>
-            <option value="overdue">Overdue only</option>
-            <option value="week">Overdue + next 7 days</option>
-          </FilterSelect>
-          <FilterSelect value={frequency} onChange={(e) => setFrequency(e.target.value)}>
-            <option value="">All billing types</option>
-            {FREQUENCIES.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
-          </FilterSelect>
-          <FilterSelect value={sort} onChange={(e) => setSort(e.target.value)}>
-            <option value="overdue">Most overdue amount first</option>
-            <option value="oldest">Oldest due first</option>
-            <option value="amount">Highest remaining first</option>
-            <option value="name">Client name</option>
-          </FilterSelect>
-          {filtered && (
-            <Button variant="ghost" size="sm" onClick={() => { setSearch(''); setCategory(''); setFrequency(''); setShow('all') }}>Clear filters</Button>
-          )}
-        </div>
-        {filtered && (
-          <div className="border-t border-slate-100 px-4 py-2 text-sm text-slate-600">
-            Showing <b>{money(total(rows))}</b> from {clients.length} client{clients.length === 1 ? '' : 's'}
+      {all.length === 0 ? <Card className="mt-4"><Empty icon={CheckCircle2} title="Everyone has paid" /></Card> : (
+        <>
+          <div className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+            <SearchInput className="max-sm:col-span-2" placeholder="Search client, mobile or service" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <FilterSelect aria-label="Service type" value={category} onChange={(e) => setCategory(e.target.value)}>
+              <option value="">All service types</option>
+              {categories.map(([k, v]) => <option key={k} value={k}>{k} ({money(v)})</option>)}
+            </FilterSelect>
+            <FilterSelect aria-label="Billing" value={frequency} onChange={(e) => setFrequency(e.target.value)}>
+              <option value="">Any billing</option>
+              {FREQUENCIES.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
+            </FilterSelect>
+            <FilterSelect aria-label="Sort" className="max-sm:col-span-2" value={sort} onChange={(e) => setSort(e.target.value)}>
+              <option value="late">Most late first</option>
+              <option value="oldest">Oldest first</option>
+              <option value="amount">Biggest amount first</option>
+              <option value="name">Client name</option>
+            </FilterSelect>
           </div>
-        )}
-      </Card>
+          {filtered && (
+            <div className="mt-3 flex items-center gap-2 text-sm text-slate-600">
+              <span>{money(clients.reduce((t, g) => t + g.owed, 0))} from {clients.length} client{clients.length === 1 ? '' : 's'}</span>
+              <Button variant="ghost" size="sm" onClick={clear}>Clear filters</Button>
+            </div>
+          )}
 
-      {clients.length === 0 ? (
-        <Card className="mt-4"><Empty icon={CheckCircle2} title={all.length ? 'No dues match these filters' : 'No dues: everyone has paid'} /></Card>
-      ) : (
-        <div className="mt-4 space-y-3">
-          {clients.map((g) => (
-            <Card key={g.client.id} className="overflow-hidden">
-              <div className="flex flex-wrap items-center justify-between gap-3 p-4">
-                <div className="flex min-w-0 items-center gap-3">
-                  <div className={cx('grid size-10 shrink-0 place-items-center rounded-xl text-base font-semibold', g.overdue > 0 ? 'bg-red-50 text-red-600' : 'bg-amber-50 text-amber-700')}>
-                    {clientName(g.client)[0]}
-                  </div>
-                  <div className="min-w-0">
-                    <Link to={`/clients/${g.client.id}`} className="block truncate font-semibold text-slate-900 hover:text-brand-600">{clientName(g.client)}</Link>
-                    <div className="truncate text-xs text-slate-500">
-                      {g.client.business_name ? `${g.client.name} · ` : ''}{g.client.mobile}
-                      {g.oldestDays > 0 && <span className="font-medium text-red-600"> · oldest {g.oldestDays} day{g.oldestDays > 1 ? 's' : ''} overdue</span>}
+          <div className="mt-4 space-y-4">
+            {clients.length === 0 && <Card><Empty title="No dues match" action={<Button variant="secondary" onClick={clear}>Clear filters</Button>} /></Card>}
+            {clients.map((g) => (
+              <Card key={g.client.id} className="overflow-hidden">
+                <div className="flex items-center gap-2 border-b border-slate-200 px-4 py-2.5 sm:px-5">
+                  <div className="min-w-0 flex-1">
+                    <button type="button" title="Open client" onClick={() => open('clientPanel', { id: g.client.id })} className="block max-w-full truncate text-left text-[15px] font-semibold text-slate-900 hover:text-brand hover:underline">{clientName(g.client)}</button>
+                    <div className="text-[13px] text-slate-600">
+                      Owes <b className="font-semibold tabular-nums text-slate-900">{money(g.owed)}</b>{g.late > 0 && <>, <span className="font-medium tabular-nums text-red-700">{money(g.late)} late</span></>}
                     </div>
                   </div>
+                  <a href={`tel:${g.client.mobile}`} title="Call" aria-label={`Call ${clientName(g.client)}`} className="grid size-9 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"><Phone className="size-4" /></a>
+                  <IconButton icon={MessageCircle} title="Send full statement on WhatsApp" onClick={() => open('whatsapp', { clientId: g.client.id })} />
                 </div>
-                <div className="flex items-center gap-3">
-                  <div className="text-right">
-                    <div className="text-lg font-semibold tabular-nums text-slate-900">{money(g.remaining)}</div>
-                    <div className="text-xs tabular-nums">{g.overdue > 0 ? <span className="font-medium text-red-600">{money(g.overdue)} overdue</span> : <span className="text-slate-500">not overdue yet</span>}</div>
-                  </div>
-                  <div className="flex gap-1">
-                    <a href={`tel:${g.client.mobile}`} title="Call" className="grid size-9 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"><Phone className="size-4" /></a>
-                    <IconButton icon={MessageCircle} title="Send WhatsApp statement" onClick={() => setWa({ clientId: g.client.id })} />
-                  </div>
-                </div>
-              </div>
-              <ul className="divide-y divide-slate-100 border-t border-slate-100 bg-slate-50/40">
-                {g.items.map((p) => {
-                  const d = daysFromToday(p.due_date)
-                  return (
-                    <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-sm font-medium text-slate-800">{p.subscription?.title}</span>
-                          <Badge>{categoryOf(p)}</Badge>
-                          <Badge tone="violet">{freqLabel(p.subscription?.billing_frequency)}</Badge>
-                          {p.balance_of_id && <Badge tone="amber">Balance</Badge>}
-                          {p.subscription?.status && p.subscription.status !== 'active' && <Badge tone="slate">Service {p.subscription.status}</Badge>}
-                        </div>
-                        <div className="text-xs text-slate-500">
-                          {p.period_label} · due {fmtDate(p.due_date)}{' '}
-                          <span className={d < 0 ? 'font-medium text-red-600' : d <= 7 ? 'font-medium text-amber-700' : ''}>
-                            ({d < 0 ? `${-d} day${d < -1 ? 's' : ''} overdue` : d === 0 ? 'today' : `in ${d} day${d > 1 ? 's' : ''}`})
-                          </span>
-                        </div>
-                      </div>
-                      <div className="w-24 text-right text-sm font-semibold tabular-nums">{money(p.amount)}</div>
-                      <div className="flex gap-1">
-                        <IconButton icon={MessageCircle} title="WhatsApp this payment" onClick={() => setWa({ clientId: g.client.id, payment: p })} />
-                        <Button size="sm" icon={CheckCircle2} onClick={() => setPaying(p)}>Receive</Button>
-                      </div>
-                    </li>
-                  )
-                })}
-              </ul>
-            </Card>
-          ))}
-        </div>
+                <PaymentList payments={g.items} showClient={false} />
+              </Card>
+            ))}
+          </div>
+        </>
       )}
-
-      <PayModal payment={paying} onClose={() => setPaying(null)} onPaid={reload} />
-      <WhatsAppModal clientId={wa?.clientId} payment={wa?.payment} onClose={() => setWa(null)} />
     </>
   )
 }

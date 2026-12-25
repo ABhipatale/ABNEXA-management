@@ -1,107 +1,134 @@
 import { useState } from 'react'
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Download } from 'lucide-react'
+import { useActions } from '../lib/actions'
 import { useFetch } from '../lib/hooks'
-import { addDays, downloadCSV, fmtDate, money, moneyCompact, toISO, todayISO } from '../lib/format'
-import { Button, Card, CardHeader, Empty, ErrorBox, Input, PageHeader, Spinner, StatusBadge, Table, Td, Th, cx } from '../components/ui'
+import { addDays, downloadCSV, dueText, fmtDate, label, money, moneyCompact, toISO, todayISO } from '../lib/format'
+import { Button, Card, Empty, ErrorBox, Figures, FilterSelect, Input, PageHeader, Spinner, Table, Td, Th } from '../components/ui'
 
-const REPORTS = [
-  ['daily', 'Daily revenue'], ['weekly', 'Weekly revenue'], ['monthly', 'Monthly revenue'], ['yearly', 'Yearly revenue'],
-  ['client', 'Client-wise'], ['service', 'Service-wise'], ['pending', 'Pending collection'], ['method', 'Online vs offline'],
-]
-const now = new Date()
-const PRESETS = {
-  'This month': [toISO(new Date(now.getFullYear(), now.getMonth(), 1)), todayISO()],
-  'Last 30 days': [addDays(todayISO(), -30), todayISO()],
-  'This year': [`${now.getFullYear()}-01-01`, todayISO()],
-  'All time': ['2000-01-01', todayISO()],
+const REPORTS = {
+  profit: 'Profit by month', expenses: 'Expenses by category', client: 'Income by client', service: 'Income by service', method: 'Income by payment method',
+  daily: 'Income by day', weekly: 'Income by week', monthly: 'Income by month', yearly: 'Income by year', pending: 'Unpaid bills',
 }
+const now = new Date()
+const month = (n, end) => toISO(end ? new Date(now.getFullYear(), now.getMonth() + n + 1, 0) : new Date(now.getFullYear(), now.getMonth() + n, 1))
+const fy = now.getMonth() < 3 ? now.getFullYear() - 1 : now.getFullYear()
+const PRESETS = [
+  ['This month', month(0), todayISO()], ['Last month', month(-1), month(-1, true)], ['Last 30 days', addDays(todayISO(), -30), todayISO()],
+  ['This year', `${now.getFullYear()}-01-01`, todayISO()], ['This financial year', `${fy}-04-01`, todayISO()], ['All time', '2000-01-01', todayISO()],
+]
 
 export default function Reports() {
-  const [type, setType] = useState('monthly')
-  const [range, setRange] = useState(PRESETS['This year'])
+  const { open } = useActions()
+  const [type, setType] = useState('profit')
+  const [range, setRange] = useState(PRESETS[3].slice(1))
+  const [custom, setCustom] = useState(false)
   const { data, loading, error, reload } = useFetch(`/reports/${type}`, { from: range[0], to: range[1] })
 
-  const exportCsv = () => {
-    const rows = data.type === 'pending'
-      ? [['Client / Service', 'Due date', 'Status', 'Amount'], ...data.rows.map((r) => [r.label, r.due_date, r.status, r.revenue])]
-      : [['Label', 'Payments', 'Revenue'], ...data.rows.map((r) => [r.label, r.count ?? '', r.revenue])]
-    downloadCSV(`abnexa-${type}-report.csv`, rows)
-  }
-  const chartable = data && !['pending'].includes(data.type) && data.rows.length > 0
+  const ready = data?.type === type // while switching, the previous report is still loaded
+  const isProfit = type === 'profit'
+  const isPending = type === 'pending'
+  let rows = ready ? data.rows : []
+  if (isProfit) rows = rows.slice(Math.max(0, rows.findIndex((r) => r.income || r.expense)))
+  const total = (k) => rows.reduce((t, r) => t + Number(r[k] || 0), 0)
+  const preset = custom ? 'custom' : PRESETS.find(([, a, b]) => a === range[0] && b === range[1])?.[0] || 'custom'
+
+  const exportCsv = () => downloadCSV(`abnexa-${type}.csv`, isPending
+    ? [['Client and service', 'Due date', 'Status', 'Amount'], ...rows.map((r) => [r.label, r.due_date, label(r.status), r.revenue])]
+    : isProfit ? [['Month', 'Income', 'Expenses', 'Profit'], ...rows.map((r) => [r.label, r.income, r.expense, r.profit])]
+      : [['Name', 'Entries', 'Amount'], ...rows.map((r) => [r.label, r.count ?? '', r.revenue])])
+
+  const ranked = ['client', 'service', 'expenses'].includes(type)
+  const color = type === 'expenses' ? '#94a3b8' : '#047857'
+  const max = Math.max(1, ...rows.map((r) => Number(r.revenue)))
 
   return (
     <>
-      <PageHeader title="Reports" subtitle="All figures are calculated from confirmed payments only." actions={data && <Button variant="secondary" icon={Download} onClick={exportCsv}>Export CSV</Button>} />
-      <div className="mb-4 flex flex-wrap gap-2">
-        {REPORTS.map(([k, l]) => (
-          <button key={k} onClick={() => setType(k)} className={cx('rounded-lg border px-3 py-1.5 text-sm font-medium transition', type === k ? 'border-navy bg-navy text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50')}>{l}</button>
-        ))}
+      <PageHeader title="Reports" actions={<Button variant="secondary" icon={Download} disabled={!rows.length} onClick={exportCsv}>Export CSV</Button>} />
+      <div className="mb-4 grid grid-cols-2 items-end gap-2 sm:flex sm:flex-wrap">
+        <FilterSelect aria-label="Report" className="max-sm:col-span-2" value={type} onChange={(e) => setType(e.target.value)}>
+          {Object.entries(REPORTS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+        </FilterSelect>
+        {!isPending && (
+          <FilterSelect aria-label="Dates" className="max-sm:col-span-2" value={preset} onChange={(e) => {
+            const p = PRESETS.find(([l]) => l === e.target.value)
+            setCustom(!p)
+            if (p) setRange(p.slice(1))
+          }}>
+            {PRESETS.map(([l]) => <option key={l}>{l}</option>)}
+            <option value="custom">Choose dates</option>
+          </FilterSelect>
+        )}
+        {!isPending && preset === 'custom' && <>
+          <Input aria-label="From" type="date" value={range[0]} max={range[1]} onChange={(e) => e.target.value && setRange([e.target.value, range[1]])} />
+          <Input aria-label="To" type="date" value={range[1]} min={range[0]} onChange={(e) => e.target.value && setRange([range[0], e.target.value])} />
+        </>}
       </div>
 
-      {type !== 'pending' && (
-        <Card className="mb-4 p-4">
-          <div className="flex flex-wrap items-end gap-3">
-            <Input label="From" type="date" value={range[0]} onChange={(e) => setRange([e.target.value, range[1]])} />
-            <Input label="To" type="date" value={range[1]} onChange={(e) => setRange([range[0], e.target.value])} />
-            <div className="flex flex-wrap gap-1.5">
-              {Object.entries(PRESETS).map(([l, r]) => <Button key={l} size="sm" variant="secondary" onClick={() => setRange(r)}>{l}</Button>)}
-            </div>
-          </div>
-        </Card>
-      )}
-
-      {loading && !data ? <Spinner /> : error ? <ErrorBox error={error} onRetry={reload} /> : (
-        <>
-          <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Card className="p-4"><div className="text-xs text-slate-500">{type === 'pending' ? 'Total outstanding' : 'Total revenue'}</div><div className="text-2xl font-semibold tabular-nums">{money(data.total)}</div></Card>
-            {type !== 'pending' && (
-              <>
-                <Card className="p-4"><div className="text-xs text-slate-500">Online</div><div className="text-xl font-semibold tabular-nums">{money(data.methods.online)}</div></Card>
-                <Card className="p-4"><div className="text-xs text-slate-500">Offline</div><div className="text-xl font-semibold tabular-nums">{money(data.methods.offline)}</div></Card>
-                <Card className="p-4"><div className="text-xs text-slate-500">Cash · UPI · Bank · Other</div><div className="text-sm font-medium tabular-nums">{[data.methods.cash, data.methods.upi, data.methods.bank_transfer, data.methods.other].map(moneyCompact).join(' · ')}</div></Card>
-              </>
-            )}
-          </div>
-
-          {chartable && (
-            <Card className="mb-4">
-              <div className="h-64 p-3">
-                <ResponsiveContainer>
-                  <BarChart data={data.rows}>
-                    <CartesianGrid vertical={false} stroke="#f1f5f9" />
-                    <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={false} tickLine={false} interval="preserveStartEnd" />
-                    <YAxis tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={false} tickLine={false} tickFormatter={moneyCompact} width={48} />
-                    <Tooltip formatter={(v) => money(v)} cursor={{ fill: '#f8fafc' }} contentStyle={{ borderRadius: 12, fontSize: 12 }} />
-                    <Bar dataKey="revenue" name="Revenue" fill="#10b981" radius={[4, 4, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </Card>
+      {error ? <ErrorBox error={error} onRetry={reload} /> : !ready ? <Spinner /> : (
+        <div className={loading ? 'opacity-60' : ''}>
+          {isProfit ? (
+            <Figures items={[
+              { label: 'Income', value: money(total('income')), tone: 'green' }, { label: 'Expenses', value: money(total('expense')) },
+              { label: total('profit') < 0 ? 'Loss' : 'Profit', value: money(Math.abs(total('profit'))), tone: total('profit') < 0 ? 'red' : undefined },
+            ]} />
+          ) : isPending || type === 'expenses' ? <Figures items={[{ label: isPending ? 'Total unpaid' : 'Total spent', value: money(data.total) }, { label: isPending ? 'Bills' : 'Categories', value: rows.length }]} /> : (
+            <Figures items={[{ label: 'Received from clients', value: money(data.total), tone: 'green' }, { label: 'Online', value: money(data.methods.online) }, { label: 'Offline', value: money(data.methods.offline) }]} />
           )}
 
-          <Card>
-            <CardHeader title={REPORTS.find((r) => r[0] === type)[1]} subtitle={type === 'pending' ? 'Unpaid payments, oldest first' : `${fmtDate(data.from)} – ${fmtDate(data.to)}`} />
-            {data.rows.length === 0 ? <Empty title="No data for this range" /> : (
-              <div className="mt-3">
-                <Table>
-                  <thead className="border-y border-slate-100 bg-slate-50/60">
-                    <tr><Th>{type === 'pending' ? 'Client / Service' : 'Name'}</Th>{type === 'pending' ? <><Th>Due</Th><Th>Status</Th></> : <Th className="text-right">Payments</Th>}<Th className="text-right">{type === 'pending' ? 'Amount' : 'Revenue'}</Th></tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {data.rows.map((r) => (
-                      <tr key={r.key}>
-                        <Td className="font-medium">{r.label}</Td>
-                        {type === 'pending' ? <><Td>{fmtDate(r.due_date)}</Td><Td><StatusBadge status={r.status} /></Td></> : <Td className="text-right tabular-nums text-slate-500">{r.count ?? '—'}</Td>}
-                        <Td className="text-right font-medium tabular-nums">{money(r.revenue)}</Td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </Table>
-              </div>
+          <Card className="mt-4 overflow-hidden">
+            {rows.length === 0 ? <Empty title="Nothing recorded in these dates" /> : (
+              <>
+                {!isPending && !ranked && rows.length > 1 && (
+                  <div className="h-64 border-b border-slate-200 px-2 pb-2 pt-5 sm:px-3">
+                    <ResponsiveContainer>
+                      <BarChart data={rows} barGap={2} accessibilityLayer>
+                        <CartesianGrid vertical={false} stroke="#e2e8f0" />
+                        <XAxis dataKey="label" tick={{ fontSize: 12, fill: '#64748b' }} axisLine={false} tickLine={false} interval="preserveStartEnd" />
+                        <YAxis tick={{ fontSize: 12, fill: '#64748b' }} axisLine={false} tickLine={false} tickFormatter={moneyCompact} width={52} />
+                        <Tooltip formatter={(v) => money(v)} cursor={{ fill: '#f1f5f9' }} contentStyle={{ borderRadius: 8, border: '1px solid #e2e8f0', fontSize: 13 }} />
+                        {isProfit && <Legend itemSorter={null} iconType="square" iconSize={10} wrapperStyle={{ fontSize: 12 }} formatter={(v) => <span className="text-slate-600">{v}</span>} />}
+                        <Bar dataKey={isProfit ? 'income' : 'revenue'} name="Income" fill={color} radius={[3, 3, 0, 0]} maxBarSize={32} isAnimationActive={false} />
+                        {isProfit && <Bar dataKey="expense" name="Expenses" fill="#94a3b8" radius={[3, 3, 0, 0]} maxBarSize={32} isAnimationActive={false} />}
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
+                {ranked ? (
+                  <ul className="divide-y divide-slate-100">
+                    {rows.map((r) => {
+                      const body = <>
+                        <span className="flex items-baseline justify-between gap-3 text-sm"><span className="min-w-0 truncate font-medium text-slate-900">{r.label}</span><span className="shrink-0 font-semibold tabular-nums">{money(r.revenue)}</span></span>
+                        <span className="mt-2 block h-1.5 bg-slate-100"><span className="block h-full" style={{ width: `${(r.revenue / max) * 100}%`, background: color }} /></span>
+                        <span className="mt-1.5 block text-xs text-slate-500">{r.count} {r.count === 1 ? 'entry' : 'entries'}, {data.total ? Math.round((r.revenue / data.total) * 100) : 0}% of total</span>
+                      </>
+                      return <li key={r.key}>{type === 'client'
+                        ? <button type="button" onClick={() => open('clientPanel', { id: Number(r.key) })} className="block w-full px-4 py-3 text-left hover:bg-slate-50 active:bg-slate-100 sm:px-5">{body}</button>
+                        : <div className="px-4 py-3 sm:px-5">{body}</div>}</li>
+                    })}
+                  </ul>
+                ) : (
+                  <Table>
+                    <thead className="border-b border-slate-200 bg-slate-50">
+                      <tr>{(isPending ? ['Client and service', 'Due', 'Amount'] : isProfit ? ['Month', 'Income', 'Expenses', 'Profit'] : ['Name', 'Payments', 'Amount']).map((h, i) => <Th key={h} className={i && !(isPending && i === 1) ? 'text-right' : ''}>{h}</Th>)}</tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {(isProfit ? [...rows].reverse() : rows).map((r) => (
+                        <tr key={r.key}>
+                          <Td className="font-medium">{r.label}</Td>
+                          {isPending && <Td>{fmtDate(r.due_date)} <span className={r.status === 'overdue' ? 'font-medium text-red-700' : 'text-slate-500'}>({dueText(r.due_date)})</span></Td>}
+                          {isProfit && <><Td className="text-right tabular-nums">{money(r.income)}</Td><Td className="text-right tabular-nums">{money(r.expense)}</Td></>}
+                          {!isPending && !isProfit && <Td className="text-right tabular-nums text-slate-600">{r.count ?? ''}</Td>}
+                          <Td className={`text-right font-semibold tabular-nums ${r.revenue < 0 ? 'text-red-700' : ''}`}>{money(r.revenue)}</Td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </Table>
+                )}
+              </>
             )}
           </Card>
-        </>
+        </div>
       )}
     </>
   )

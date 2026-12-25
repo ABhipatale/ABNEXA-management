@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from './api'
 
-/** GET a resource; refetches when path/params change. */
-export function useFetch(path, params) {
+/**
+ * GET a resource; refetches when path/params change, and whenever anything in the app is saved.
+ * Pass { live: false } where a refresh would overwrite what the user is typing.
+ */
+export function useFetch(path, params, { live = true } = {}) {
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -29,7 +32,10 @@ export function useFetch(path, params) {
 
   useEffect(() => {
     load()
-  }, [load])
+    if (!live) return
+    window.addEventListener('abnexa:changed', load)
+    return () => window.removeEventListener('abnexa:changed', load)
+  }, [load, live])
 
   return { data, loading, error, reload: load, setData }
 }
@@ -54,4 +60,24 @@ export function useForm(initial) {
     error: errors[name]?.[0] ?? errors[name],
   })
   return { values, set, bind, errors, setErrors, reset: (v) => { setValues(v ?? initial); setErrors({}) } }
+}
+
+/** Holds a form's busy state: runs the request, shows field errors on the form and other errors as a toast. */
+export function useSubmit(form, toast) {
+  const [busy, setBusy] = useState(false)
+  const run = async (fn, okMsg, onDone) => {
+    setBusy(true)
+    form.setErrors({})
+    try {
+      const res = await fn()
+      if (okMsg) toast(okMsg)
+      onDone?.(res)
+    } catch (e) {
+      form.setErrors(e.errors || {})
+      if (!Object.keys(e.errors || {}).length) toast(e.message, 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return [busy, run]
 }

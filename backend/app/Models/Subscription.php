@@ -12,7 +12,7 @@ class Subscription extends Model
 
     protected $fillable = [
         'client_id', 'service_id', 'title', 'description', 'start_date', 'end_date', 'amount',
-        'payment_type', 'billing_frequency', 'custom_interval_days', 'anchor_day', 'next_due_date',
+        'payment_type', 'billing_frequency', 'custom_interval_days', 'anchor_day', 'next_due_date', 'resumed_on',
         'status', 'payment_method_pref', 'notes',
     ];
 
@@ -24,6 +24,7 @@ class Subscription extends Model
             'start_date' => 'date:Y-m-d',
             'end_date' => 'date:Y-m-d',
             'next_due_date' => 'date:Y-m-d',
+            'resumed_on' => 'date:Y-m-d',
             'amount' => 'decimal:2',
         ];
     }

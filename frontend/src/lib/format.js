@@ -1,8 +1,12 @@
 const inr = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 })
 
-export const money = (v) => `₹${inr.format(Number(v || 0))}`
+export const money = (v) => {
+  const n = Number(v || 0)
+  return `${n < 0 ? '-' : ''}₹${inr.format(Math.abs(n))}`
+}
 export const moneyCompact = (v) => {
   const n = Number(v || 0)
+  if (n < 0) return `-${moneyCompact(-n)}`
   if (n >= 1e7) return `₹${(n / 1e7).toFixed(1)}Cr`
   if (n >= 1e5) return `₹${(n / 1e5).toFixed(1)}L`
   if (n >= 1e4) return `₹${(n / 1e3).toFixed(0)}k`
@@ -28,22 +32,22 @@ export const addDays = (iso, n) => {
 }
 
 export const fmtDate = (s, opts = { day: '2-digit', month: 'short', year: 'numeric' }) =>
-  s ? parseDate(s).toLocaleDateString('en-IN', opts) : '—'
+  s ? parseDate(s).toLocaleDateString('en-IN', opts) : 'Not set'
 export const fmtDateTime = (s) =>
-  s ? new Date(s).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—'
+  s ? new Date(s).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Not set'
 
 export const daysFromToday = (iso) => {
   const a = parseDate(iso)
   const t = parseDate(todayISO())
   return Math.round((a - t) / 86400000)
 }
-export const relativeDue = (iso) => {
+/** "3 days late", "today", "in 5 days": how a due date reads next to an amount. */
+export const dueText = (iso) => {
   const n = daysFromToday(iso)
-  if (n === 0) return 'Today'
-  if (n === 1) return 'Tomorrow'
-  if (n === -1) return 'Yesterday'
-  return n > 0 ? `in ${n} days` : `${-n} days ago`
+  if (n < 0) return `${-n} day${n === -1 ? '' : 's'} late`
+  return n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`
 }
+export const modeLabel = (m) => ({ upi: 'UPI', bank_transfer: 'Bank', cash: 'Cash', other: 'Other' })[m] || label(m)
 
 export const label = (s) => (s ? String(s).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : '')
 export const clientName = (c) => c?.business_name || c?.name || ''
@@ -52,8 +56,8 @@ export const FREQUENCIES = [
   { value: 'monthly', label: 'Monthly' },
   { value: 'quarterly', label: 'Quarterly' },
   { value: 'yearly', label: 'Yearly' },
-  { value: 'one_time', label: 'One-Time Payment' },
-  { value: 'custom', label: 'Custom Billing' },
+  { value: 'one_time', label: 'One time' },
+  { value: 'custom', label: 'Custom' },
 ]
 export const freqLabel = (f) => FREQUENCIES.find((x) => x.value === f)?.label || label(f)
 

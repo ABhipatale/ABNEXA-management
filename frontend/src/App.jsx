@@ -1,11 +1,14 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { useAuth } from './auth'
+import ActionsProvider from './components/Actions'
 import Layout from './components/Layout'
 import { Spinner } from './components/ui'
 import Login from './pages/Login'
 import Dashboard from './pages/Dashboard'
 import Clients from './pages/Clients'
 import Dues from './pages/Dues'
+import Money from './pages/Money'
+import Udhari from './pages/Udhari'
 import ClientProfile from './pages/ClientProfile'
 import Services from './pages/Services'
 import Subscriptions from './pages/Subscriptions'
@@ -22,11 +25,14 @@ export default function App() {
   if (!user) return <Login />
 
   return (
+    <ActionsProvider>
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<Dashboard />} />
         <Route path="clients" element={<Clients />} />
         <Route path="clients/:id" element={<ClientProfile />} />
+        <Route path="money" element={<Money />} />
+        <Route path="udhari" element={<Udhari />} />
         <Route path="dues" element={<Dues />} />
         <Route path="services" element={<Services />} />
         <Route path="subscriptions" element={<Subscriptions />} />
@@ -39,5 +45,6 @@ export default function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
+    </ActionsProvider>
   )
 }

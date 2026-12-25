@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Payment extends Model
 {
     protected $fillable = [
-        'subscription_id', 'client_id', 'amount', 'due_date', 'period_label', 'status', 'is_partial', 'balance_of_id', 'paid_at',
+        'subscription_id', 'client_id', 'amount', 'waived_amount', 'due_date', 'period_label', 'status', 'is_partial', 'balance_of_id', 'paid_at',
         'payment_method', 'payment_mode', 'reference', 'receipt_no', 'notes',
     ];
 
@@ -17,7 +17,7 @@ class Payment extends Model
 
     protected function casts(): array
     {
-        return ['due_date' => 'date:Y-m-d', 'paid_at' => 'date:Y-m-d', 'amount' => 'decimal:2', 'is_partial' => 'boolean'];
+        return ['due_date' => 'date:Y-m-d', 'paid_at' => 'date:Y-m-d', 'amount' => 'decimal:2', 'waived_amount' => 'decimal:2', 'is_partial' => 'boolean'];
     }
 
     public function subscription(): BelongsTo

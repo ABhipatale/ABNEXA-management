@@ -52,8 +52,12 @@ class SubscriptionController extends Controller
     public function update(Request $request, Subscription $subscription)
     {
         $data = $this->prepare($this->validated($request), $subscription);
+        // Cycles that came due while the service was paused (or cancelled) are not billed when it resumes.
+        if ($data['status'] === 'active' && in_array($subscription->status, ['paused', 'cancelled', 'completed'])) {
+            $data['resumed_on'] = today()->toDateString();
+        }
         $subscription->update($data);
-        $this->applyStatusSideEffects($subscription->fresh());
+        $this->applyStatusSideEffects($subscription->fresh(), $subscription->wasChanged(['amount', 'next_due_date', 'billing_frequency']));
 
         return $subscription->fresh(['client:id,name,business_name', 'service:id,name']);
     }
@@ -68,7 +72,7 @@ class SubscriptionController extends Controller
         return response()->noContent();
     }
 
-    private function applyStatusSideEffects(Subscription $s): void
+    private function applyStatusSideEffects(Subscription $s, bool $planChanged): void
     {
         $pending = $s->payments()->where('status', 'pending');
 
@@ -79,7 +83,9 @@ class SubscriptionController extends Controller
             }
             $s->update(['next_due_date' => null]);
         } elseif ($s->status === 'active') {
-            $this->billing->syncPendingPayment($s);
+            if ($planChanged) {
+                $this->billing->syncPendingPayment($s);
+            }
             foreach ($pending->get() as $p) {
                 $this->reminders->schedule($p);
             }
@@ -97,9 +103,12 @@ class SubscriptionController extends Controller
         if ($d['billing_frequency'] !== 'custom') {
             $d['custom_interval_days'] = null;
         }
-        $due = $d['next_due_date'] ?? $d['start_date'];
+        $due = $d['next_due_date'] ?? $existing?->next_due_date?->toDateString() ?? ($existing ? null : $d['start_date']);
         $d['next_due_date'] = $due;
-        $d['anchor_day'] = (int) date('j', strtotime($due));
+        // Keep the billing day unless the date was really changed (28 Feb must not turn a 31st plan into a 28th one).
+        if ($due && (! $existing?->anchor_day || $due !== $existing->next_due_date?->toDateString())) {
+            $d['anchor_day'] = (int) date('j', strtotime($due));
+        }
 
         return $d;
     }

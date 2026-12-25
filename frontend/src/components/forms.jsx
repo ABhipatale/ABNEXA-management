@@ -1,34 +1,15 @@
 import { useEffect, useState } from 'react'
 import { Download, Paperclip, Printer } from 'lucide-react'
 import { api } from '../lib/api'
-import { useFetch, useForm } from '../lib/hooks'
-import { FREQUENCIES, clientName, fmtDate, freqLabel, label, money, todayISO } from '../lib/format'
-import { Button, Input, Modal, Select, Spinner, StatusBadge, Textarea, useToast } from './ui'
+import { useFetch, useForm, useSubmit } from '../lib/hooks'
+import { FREQUENCIES, addDays, clientName, fmtDate, freqLabel, label, modeLabel, money, parseDate, toISO, todayISO } from '../lib/format'
+import { useActions } from '../lib/actions'
+import { Button, Input, Modal, Segmented, Select, Spinner, StatusBadge, Textarea, Toggle, useToast } from './ui'
 
-/** Shared submit helper: calls the API, maps validation errors onto the form, toasts success. */
-function useSubmit(form, toast) {
-  const [busy, setBusy] = useState(false)
-  const run = async (fn, okMsg, onDone) => {
-    setBusy(true)
-    form.setErrors({})
-    try {
-      const res = await fn()
-      if (okMsg) toast(okMsg)
-      onDone?.(res)
-    } catch (e) {
-      form.setErrors(e.errors || {})
-      if (!Object.keys(e.errors || {}).length) toast(e.message, 'error')
-    } finally {
-      setBusy(false)
-    }
-  }
-  return [busy, run]
-}
-
-const CATEGORIES = ['Retail', 'Hospitality', 'Healthcare', 'Distribution', 'Dairy', 'Education', 'Services', 'Other']
+export const CATEGORIES = ['Retail', 'Hospitality', 'Healthcare', 'Distribution', 'Dairy', 'Education', 'Services', 'Other']
 
 // ---------------------------------------------------------------- Client
-export function ClientModal({ open, client, onClose, onSaved }) {
+export function ClientModal({ open = true, client, onClose, onSaved }) {
   const toast = useToast()
   const blank = { name: '', business_name: '', mobile: '', whatsapp: '', email: '', address: '', category: '', registered_on: todayISO(), notes: '', is_active: true }
   const form = useForm(blank)
@@ -47,8 +28,8 @@ export function ClientModal({ open, client, onClose, onSaved }) {
     )
 
   return (
-    <Modal open={open} onClose={onClose} title={client ? 'Edit client' : 'Add client'}
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save} loading={busy}>Save client</Button></>}>
+    <Modal open={open} onClose={onClose} onSubmit={save} title={client ? 'Edit client' : 'Add client'}
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" loading={busy}>Save client</Button></>}>
       <div className="grid gap-3 sm:grid-cols-2">
         <Input label="Client name *" {...form.bind('name')} />
         <Input label="Business name" {...form.bind('business_name')} />
@@ -72,17 +53,34 @@ export function ClientModal({ open, client, onClose, onSaved }) {
 }
 
 // ---------------------------------------------------------------- Subscription
-export function SubscriptionModal({ open, subscription, defaultClientId, onClose, onSaved }) {
+/** How many bills a new plan would create for dates already behind us, and the first date still ahead. */
+function pastCycles({ next_due_date, start_date, billing_frequency, custom_interval_days }) {
+  const first = next_due_date || start_date
+  const months = { monthly: 1, quarterly: 3, yearly: 12 }[billing_frequency]
+  if (!first || (!months && !(billing_frequency === 'custom' && Number(custom_interval_days) > 0))) return null
+  const d0 = parseDate(first)
+  const at = (i) => {
+    if (!months) return addDays(first, i * Number(custom_interval_days))
+    const end = new Date(d0.getFullYear(), d0.getMonth() + i * months + 1, 0)
+    return toISO(new Date(end.getFullYear(), end.getMonth(), Math.min(d0.getDate(), end.getDate())))
+  }
+  let count = 0
+  while (count < 1000 && at(count) < todayISO()) count++
+  return { count, first, next: at(count) }
+}
+
+export function SubscriptionModal({ open = true, subscription, defaults, onClose, onSaved }) {
   const toast = useToast()
   const clients = useFetch(open ? '/clients' : null)
   const services = useFetch(open ? '/services' : null)
   const blank = {
-    client_id: defaultClientId || '', service_id: '', title: '', description: '', start_date: todayISO(), end_date: '',
+    client_id: '', service_id: '', title: '', description: '', start_date: todayISO(), end_date: '',
     amount: '', billing_frequency: 'monthly', custom_interval_days: '', next_due_date: '', status: 'active',
-    payment_method_pref: 'offline', notes: '',
+    payment_method_pref: 'offline', notes: '', ...defaults,
   }
   const form = useForm(blank)
   const [busy, run] = useSubmit(form, toast)
+  const { open: open_ } = useActions()
 
   useEffect(() => {
     if (open) form.reset(subscription ? { ...blank, ...subscription, end_date: subscription.end_date || '', next_due_date: subscription.next_due_date || '', custom_interval_days: subscription.custom_interval_days || '' } : blank)
@@ -92,44 +90,55 @@ export function SubscriptionModal({ open, subscription, defaultClientId, onClose
   const pickService = (id) => {
     form.set('service_id', id)
     const s = services.data?.find((x) => String(x.id) === String(id))
-    if (s && !subscription) {
+    if (s && !subscription) applyService(s)
+  }
+  const applyService = (s) => {
+    if (s) {
       form.reset({
-        ...form.values, service_id: id, title: form.values.title || s.name, description: form.values.description || s.description || '',
-        amount: form.values.amount || s.default_amount, billing_frequency: s.default_frequency,
+        ...form.values, service_id: s.id, title: form.values.title || s.name, description: form.values.description || s.description || '',
+        amount: form.values.amount || s.default_amount, billing_frequency: defaults?.billing_frequency || s.default_frequency,
       })
     }
   }
 
   const f = form.values
+  const oneTime = f.billing_frequency === 'one_time'
+  const past = subscription ? null : pastCycles(f)
   const dueHint = {
-    monthly: 'Payment due date — repeats on this day every month.',
-    quarterly: 'First due date — repeats every 3 months on this day.',
-    yearly: 'Renewal date — repeats every year.',
+    monthly: 'Repeats on this day every month.',
+    quarterly: 'Repeats every 3 months on this day.',
+    yearly: 'Repeats every year.',
     one_time: 'Date the single payment is due.',
-    custom: 'First due date — repeats after the interval below.',
+    custom: 'Repeats after the number of days above.',
   }[f.billing_frequency]
 
   const save = () => {
     const body = { ...f, end_date: f.end_date || null, next_due_date: f.next_due_date || null, custom_interval_days: f.billing_frequency === 'custom' ? f.custom_interval_days : null }
     run(
       () => (subscription ? api.put(`/subscriptions/${subscription.id}`, body) : api.post('/subscriptions', body)),
-      subscription ? 'Subscription updated' : 'Subscription created — first payment generated',
+      subscription ? 'Service updated' : oneTime ? 'Bill created' : 'Service added and billed',
       (res) => { onSaved?.(res); onClose() },
     )
   }
 
   return (
-    <Modal open={open} onClose={onClose} size="lg" title={subscription ? 'Edit subscription' : 'New client subscription'}
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save} loading={busy}>Save</Button></>}>
+    <Modal open={open} onClose={onClose} onSubmit={save} size="lg" title={subscription ? 'Edit client service' : oneTime ? 'Bill a client once' : 'Add service for a client'}
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" loading={busy}>{subscription ? 'Save changes' : oneTime ? 'Create bill' : 'Add service'}</Button></>}>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Select label="Client *" {...form.bind('client_id')}>
-          <option value="">Select client…</option>
-          {clients.data?.map((c) => <option key={c.id} value={c.id}>{clientName(c)} — {c.name}</option>)}
-        </Select>
-        <Select label="Service *" value={f.service_id} error={form.errors.service_id?.[0]} onChange={(e) => pickService(e.target.value)}>
-          <option value="">Select service…</option>
-          {services.data?.filter((s) => s.is_active || s.id === f.service_id).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </Select>
+        <div className="flex items-end gap-2">
+          <Select className="min-w-0 flex-1" label="Client *" {...form.bind('client_id')}>
+            <option value="">Select client…</option>
+            {clients.data?.map((c) => <option key={c.id} value={c.id}>{clientName(c)}{c.business_name ? ` (${c.name})` : ''}</option>)}
+          </Select>
+          {!subscription && <Button variant="secondary" onClick={() => open_('client', { onSaved: (c) => form.set('client_id', c.id) })}>New</Button>}
+        </div>
+        <div className="flex items-end gap-2">
+          <Select className="min-w-0 flex-1" label="Service *" value={f.service_id} error={form.errors.service_id?.[0]} onChange={(e) => pickService(e.target.value)}>
+            <option value="">Select service…</option>
+            {services.data?.filter((s) => s.is_active || s.id === f.service_id).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </Select>
+          {!subscription && <Button variant="secondary" onClick={() => open_('service', { onSaved: applyService })}>New</Button>}
+        </div>
         <Input className="sm:col-span-2" label="Service name / title *" hint="Shown in reminders, e.g. “Kirana Billing Software”" {...form.bind('title')} />
         <Input label="Service amount (₹) *" type="number" min="0" step="0.01" inputMode="decimal" {...form.bind('amount')} />
         <Select label="Billing frequency *" {...form.bind('billing_frequency')}>
@@ -138,6 +147,12 @@ export function SubscriptionModal({ open, subscription, defaultClientId, onClose
         {f.billing_frequency === 'custom' && <Input label="Repeat every (days) *" type="number" min="1" {...form.bind('custom_interval_days')} />}
         <Input label="Service start date *" type="date" {...form.bind('start_date')} />
         <Input label={subscription ? (f.billing_frequency === 'yearly' ? 'Next renewal date' : 'Next payment due date') : 'First payment due date'} type="date" hint={dueHint} {...form.bind('next_due_date')} />
+        {past?.count > 1 && (
+          <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 sm:col-span-2">
+            <p>This adds <b>{past.count} unpaid bills</b> ({money(past.count * Number(f.amount || 0))}) for the time from {fmtDate(past.first)} until today. If the client already paid those, start from the next one instead.</p>
+            <Button className="mt-2" size="sm" variant="secondary" onClick={() => form.set('next_due_date', past.next)}>Start from {fmtDate(past.next)}</Button>
+          </div>
+        )}
         <Input label="Service end date" type="date" hint="Optional. Billing stops after this date." {...form.bind('end_date')} />
         <Select label="Service status" {...form.bind('status')}>
           {['active', 'paused', 'expired', 'cancelled', 'completed'].map((s) => <option key={s} value={s}>{label(s)}</option>)}
@@ -153,8 +168,40 @@ export function SubscriptionModal({ open, subscription, defaultClientId, onClose
   )
 }
 
+// ---------------------------------------------------------------- Service catalogue
+export function ServiceModal({ service, open = true, onClose, onSaved }) {
+  const toast = useToast()
+  const blank = { name: '', category: '', description: '', default_amount: '', default_frequency: 'monthly', is_active: true }
+  const form = useForm(blank)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { if (open) form.reset(service ? { ...blank, ...service, description: service.description || '', category: service.category || '' } : blank) /* eslint-disable-next-line */ }, [open, service])
+  const save = async () => {
+    setBusy(true)
+    try {
+      const saved = service ? await api.put(`/services/${service.id}`, form.values) : await api.post('/services', form.values)
+      toast('Service saved'); onSaved?.(saved); onClose()
+    } catch (e) { form.setErrors(e.errors || {}); if (!e.errors) toast(e.message, 'error') } finally { setBusy(false) }
+  }
+  return (
+    <Modal open={open} onClose={onClose} onSubmit={save} title={service ? 'Edit service' : 'Add service to your price list'}
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" loading={busy}>Save service</Button></>}>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Input className="sm:col-span-2" label="Service name *" {...form.bind('name')} />
+        <Input label="Service type" placeholder="Pick or type: Website, Hosting…" list="service-types" hint="Dues and reports are grouped by this." {...form.bind('category')} />
+        <datalist id="service-types">
+          {['Website', 'Mobile App', 'Software', 'Hosting & Domain', 'AMC / Support', 'SEO & Marketing', 'Design', 'Other'].map((t) => <option key={t} value={t} />)}
+        </datalist>
+        <Input label="Default amount (₹) *" type="number" min="0" {...form.bind('default_amount')} />
+        <Select label="Default billing" {...form.bind('default_frequency')}>{FREQUENCIES.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}</Select>
+        <div className="flex items-end"><Toggle label="Offered" checked={form.values.is_active} onChange={(v) => form.set('is_active', v)} /></div>
+        <Textarea className="sm:col-span-2" label="Description" {...form.bind('description')} />
+      </div>
+    </Modal>
+  )
+}
+
 // ---------------------------------------------------------------- Work activity
-export function ActivityModal({ open, activity, defaultClientId, onClose, onSaved }) {
+export function ActivityModal({ open = true, activity, defaultClientId, onClose, onSaved }) {
   const toast = useToast()
   const clients = useFetch(open ? '/clients' : null)
   const subs = useFetch(open ? '/subscriptions' : null)
@@ -191,15 +238,15 @@ export function ActivityModal({ open, activity, defaultClientId, onClose, onSave
   }
 
   return (
-    <Modal open={open} onClose={onClose} size="lg" title={activity ? 'Edit work entry' : 'Log work'}
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save} loading={busy}>Save</Button></>}>
+    <Modal open={open} onClose={onClose} onSubmit={save} size="lg" title={activity ? 'Edit work entry' : 'Log work'}
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" loading={busy}>Save work</Button></>}>
       <div className="grid gap-3 sm:grid-cols-2">
         <Select label="Client *" {...form.bind('client_id')} onChange={(e) => { form.set('client_id', e.target.value); form.set('subscription_id', '') }}>
           <option value="">Select client…</option>
           {clients.data?.map((c) => <option key={c.id} value={c.id}>{clientName(c)}</option>)}
         </Select>
         <Select label="Service" {...form.bind('subscription_id')}>
-          <option value="">— General —</option>
+          <option value="">General</option>
           {clientSubs.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
         </Select>
         <Input className="sm:col-span-2" label="Work title *" placeholder="e.g. Added Google Maps integration" {...form.bind('title')} />
@@ -233,9 +280,15 @@ export function ActivityModal({ open, activity, defaultClientId, onClose, onSave
 }
 
 // ---------------------------------------------------------------- Pay
-/** Explicit confirmation that money was received — payments are never marked paid automatically. */
+/** How money moved. Shared by every money form. */
+export const ModePicker = ({ label: text = 'Paid by', ...rest }) => (
+  <Segmented label={text} options={['cash', 'upi', 'bank_transfer', 'other'].map((m) => ({ value: m, label: modeLabel(m) }))} {...rest} />
+)
+
+/** Explicit confirmation that money was received. Payments are never marked paid automatically. */
 export function PayModal({ payment, onClose, onPaid }) {
   const toast = useToast()
+  const { open } = useActions()
   const form = useForm({ paid_at: todayISO(), payment_method: 'offline', payment_mode: 'cash', amount: '', reference: '', notes: '', partial: true })
   const [busy, run] = useSubmit(form, toast)
 
@@ -244,11 +297,7 @@ export function PayModal({ payment, onClose, onPaid }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [payment])
 
-  const setMethod = (m) => {
-    form.set('payment_method', m)
-    form.set('payment_mode', m === 'online' ? 'upi' : 'cash')
-  }
-  const modes = form.values.payment_method === 'online' ? ['upi', 'bank_transfer', 'other'] : ['cash', 'bank_transfer', 'other']
+  const setMode = (m) => form.reset({ ...form.values, payment_mode: m, payment_method: m === 'upi' || m === 'bank_transfer' ? 'online' : 'offline' })
 
   // Any amount can be received. Less than due -> keep the rest as a pending balance (partial) or waive it.
   const due = Number(payment?.amount || 0)
@@ -259,44 +308,33 @@ export function PayModal({ payment, onClose, onPaid }) {
 
   const confirm = () =>
     run(() => api.post(`/payments/${payment.id}/pay`, { ...form.values, partial: !!partial }),
-      partial ? `Part payment recorded — ${money(balance)} still pending` : 'Payment recorded',
-      (res) => { onPaid?.(res); onClose() })
+      null,
+      (res) => {
+        toast(partial ? `Part payment saved. ${money(balance)} still pending.` : `${money(received)} received`, 'success', { label: 'View receipt', onClick: () => open('receipt', { paymentId: res.id }) })
+        onPaid?.(res)
+        onClose()
+      })
 
   return (
-    <Modal open={!!payment} onClose={onClose} size="md" title="Confirm payment received"
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={confirm} loading={busy}>{partial ? 'Record part payment' : 'Confirm & mark as paid'}</Button></>}>
+    <Modal open={!!payment} onClose={onClose} onSubmit={confirm} size="md" title="Receive payment"
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" loading={busy}>{partial ? `Save part payment of ${money(received)}` : received ? `Receive ${money(received)}` : 'Receive payment'}</Button></>}>
       {payment && (
         <div className="space-y-4">
-          <div className="rounded-xl bg-slate-50 p-3 text-sm">
+          <div className="rounded-lg bg-slate-100 p-3 text-sm">
             <div className="font-medium text-slate-900">{clientName(payment.client)}</div>
-            <div className="text-slate-500">{payment.subscription?.title} · {payment.period_label} · due {fmtDate(payment.due_date)}</div>
-            <div className="mt-1 text-slate-700">Amount due: <span className="font-semibold">{money(due)}</span>{payment.balance_of_id && <span className="ml-2 text-xs text-amber-700">(balance from a part payment)</span>}</div>
+            <div className="text-slate-600">{payment.subscription?.title}, {payment.period_label || fmtDate(payment.due_date)}</div>
+            <div className="mt-1 text-slate-700">Due {fmtDate(payment.due_date)}: <span className="font-semibold">{money(due)}</span>{payment.balance_of_id && <span className="ml-2 text-xs text-amber-700">(balance from a part payment)</span>}</div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Input label="Amount received (₹)" type="number" step="0.01" {...form.bind('amount')} />
-            <Input label="Payment date" type="date" max={todayISO()} {...form.bind('paid_at')} />
-            <div className="sm:col-span-2">
-              <span className="mb-1 block text-xs font-medium text-slate-600">Payment type</span>
-              <div className="grid grid-cols-2 gap-2">
-                {['offline', 'online'].map((m) => (
-                  <button key={m} type="button" onClick={() => setMethod(m)}
-                    className={`rounded-lg border px-3 py-2 text-sm font-medium ${form.values.payment_method === m ? 'border-brand bg-brand-50 text-brand-600' : 'border-slate-200 text-slate-600'}`}>
-                    {label(m)}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <Select label="Mode" {...form.bind('payment_mode')}>
-              {modes.map((m) => <option key={m} value={m}>{m === 'upi' ? 'UPI' : label(m)}</option>)}
-            </Select>
-            <Input label="Reference / UTR (optional)" {...form.bind('reference')} />
-            <Textarea className="sm:col-span-2" label="Notes" rows={2} {...form.bind('notes')} />
+            <Input label="Amount received (₹)" type="number" step="0.01" inputMode="decimal" {...form.bind('amount')} />
+            <Input label="Date received" type="date" max={todayISO()} {...form.bind('paid_at')} />
+            <div className="sm:col-span-2"><ModePicker label="Received by" value={form.values.payment_mode} onChange={setMode} error={form.errors.payment_mode?.[0]} /></div>
           </div>
           {short && (
-            <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm">
-              <div className="mb-2 font-medium text-amber-900">{money(received)} of {money(due)} received — {money(balance)} left</div>
+            <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm">
+              <div className="mb-2 font-medium text-amber-900">{money(received)} of {money(due)} received, {money(balance)} left</div>
               <div className="space-y-1.5">
-                {[[true, `Partial payment: keep ${money(balance)} as a pending balance (reminders continue)`], [false, `Settle in full: waive the remaining ${money(balance)}`]].map(([val, text]) => (
+                {[[true, `Keep ${money(balance)} as a pending balance`], [false, `Waive ${money(balance)} and close this bill`]].map(([val, text]) => (
                   <label key={String(val)} className="flex cursor-pointer items-start gap-2 text-slate-700">
                     <input type="radio" className="mt-0.5" checked={form.values.partial === val} onChange={() => form.set('partial', val)} />
                     <span>{text}</span>
@@ -305,13 +343,32 @@ export function PayModal({ payment, onClose, onPaid }) {
               </div>
             </div>
           )}
-          <p className="text-xs text-slate-500">
-            {partial
-              ? 'A receipt is generated for the amount received. The balance stays pending with the same due date; the next billing cycle starts once it is paid.'
-              : 'After confirming, a receipt is generated, reminders stop, and the next due date is calculated automatically.'}
-          </p>
+          <details className="text-sm">
+            <summary className="py-1 font-medium text-slate-600 hover:text-slate-900">Add reference or notes</summary>
+            <div className="mt-2 grid gap-3">
+              <Input label="Reference or UTR number" {...form.bind('reference')} />
+              <Textarea label="Notes" rows={2} {...form.bind('notes')} />
+            </div>
+          </details>
         </div>
       )}
+    </Modal>
+  )
+}
+
+/** Change what an unpaid bill asks for, or when. */
+export function EditPaymentModal({ payment, onClose }) {
+  const toast = useToast()
+  const form = useForm({ amount: payment.amount, due_date: payment.due_date, notes: payment.notes || '' })
+  const [busy, run] = useSubmit(form, toast)
+  return (
+    <Modal onClose={onClose} size="sm" title="Change bill" onSubmit={() => run(() => api.put(`/payments/${payment.id}`, form.values), 'Bill updated', onClose)}
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" loading={busy}>Save changes</Button></>}>
+      <div className="space-y-3">
+        <Input label="Amount (₹)" type="number" step="0.01" inputMode="decimal" {...form.bind('amount')} />
+        <Input label="Due date" type="date" {...form.bind('due_date')} />
+        <Input label="Notes" {...form.bind('notes')} />
+      </div>
     </Modal>
   )
 }
@@ -331,29 +388,32 @@ export function ReceiptModal({ paymentId, onClose }) {
               <div className="text-xs text-slate-500">{data.issuer.owner}</div>
             </div>
             <div className="text-right">
-              <div className="text-xs uppercase tracking-wide text-slate-500">{p.is_partial ? 'Part payment receipt' : 'Receipt'}</div>
+              <div className="text-xs text-slate-500">{p.is_partial ? 'Part payment receipt' : 'Receipt'}</div>
               <div className="font-semibold">{p.receipt_no}</div>
               <div className="text-xs text-slate-500">{fmtDate(p.paid_at)}</div>
             </div>
           </div>
           <dl className="grid grid-cols-[120px_1fr] gap-x-4 gap-y-2 py-4">
-            <dt className="text-slate-500">Received from</dt><dd className="font-medium">{clientName(p.client)}<div className="font-normal text-slate-500">{p.client.name} · {p.client.mobile}</div></dd>
+            <dt className="text-slate-500">Received from</dt><dd className="font-medium">{clientName(p.client)}<div className="font-normal text-slate-500">{p.client.name}, {p.client.mobile}</div></dd>
             <dt className="text-slate-500">Service</dt><dd>{p.subscription.title}</dd>
             <dt className="text-slate-500">Period</dt><dd>{p.period_label} ({freqLabel(p.subscription.billing_frequency)})</dd>
             <dt className="text-slate-500">Due date</dt><dd>{fmtDate(p.due_date)}</dd>
-            <dt className="text-slate-500">Method</dt><dd>{label(p.payment_method)} · {p.payment_mode === 'upi' ? 'UPI' : label(p.payment_mode)}</dd>
+            <dt className="text-slate-500">Method</dt><dd>{modeLabel(p.payment_mode)} ({p.payment_method})</dd>
             {p.reference && (<><dt className="text-slate-500">Reference</dt><dd>{p.reference}</dd></>)}
           </dl>
-          <div className="flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3">
+          <div className="flex items-center justify-between rounded-lg bg-slate-100 px-4 py-3">
             <span className="text-slate-600">Amount received</span>
             <span className="text-xl font-semibold">{money(p.amount)}</span>
           </div>
+          {Number(p.waived_amount) > 0 && (
+            <div className="mt-2 flex justify-between px-4 text-sm"><span className="text-slate-500">Discount given</span><span className="tabular-nums">{money(p.waived_amount)}</span></div>
+          )}
           {data.cycle && (
             <dl className="mt-2 grid grid-cols-[1fr_auto] gap-y-1 px-4 text-sm">
               <dt className="text-slate-500">Paid so far for this period ({data.cycle.installments} payment{data.cycle.installments > 1 ? 's' : ''})</dt>
               <dd className="text-right tabular-nums">{money(data.cycle.paid_total)}</dd>
               <dt className="text-slate-500">Balance due</dt>
-              <dd className={`text-right font-medium tabular-nums ${data.cycle.balance_due > 0 ? 'text-amber-700' : 'text-green-700'}`}>{data.cycle.balance_due > 0 ? money(data.cycle.balance_due) : 'Nil — fully paid'}</dd>
+              <dd className={`text-right font-medium tabular-nums ${data.cycle.balance_due > 0 ? 'text-amber-700' : 'text-green-700'}`}>{data.cycle.balance_due > 0 ? money(data.cycle.balance_due) : 'Nil, fully paid'}</dd>
             </dl>
           )}
           <p className="mt-4 text-center text-xs text-slate-400">Thank you for your business.</p>
@@ -369,7 +429,7 @@ export function Timeline({ items, onEdit, onDelete, showClient }) {
     <ol className="relative ml-2 space-y-5 border-l border-slate-200 pl-6">
       {items.map((a) => (
         <li key={a.id} className="relative">
-          <span className={`absolute -left-[31px] top-1.5 size-3 rounded-full ring-4 ring-white ${a.status === 'completed' ? 'bg-brand' : a.status === 'in_progress' ? 'bg-sky-500' : 'bg-amber-400'}`} />
+          <span className={`absolute -left-[31px] top-1.5 size-3 rounded-full ring-4 ring-white ${a.status === 'completed' ? 'bg-brand' : a.status === 'in_progress' ? 'bg-sky-600' : 'bg-amber-400'}`} />
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="text-xs font-medium text-slate-500">{fmtDate(a.activity_date, { day: '2-digit', month: 'short', year: 'numeric' })}</span>
             <StatusBadge status={a.status} />
@@ -378,7 +438,7 @@ export function Timeline({ items, onEdit, onDelete, showClient }) {
           </div>
           <div className="mt-1 text-sm font-medium text-slate-900">{a.title}</div>
           {(showClient || a.subscription) && (
-            <div className="text-xs text-slate-500">{[showClient && clientName(a.client), a.subscription?.title].filter(Boolean).join(' · ')}</div>
+            <div className="text-xs text-slate-500">{[showClient && clientName(a.client), a.subscription?.title].filter(Boolean).join(', ')}</div>
           )}
           {a.description && <p className="mt-1 text-sm text-slate-600">{a.description}</p>}
           <div className="mt-1.5 flex items-center gap-3 text-xs">
